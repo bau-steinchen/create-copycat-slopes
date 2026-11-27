@@ -1,0 +1,165 @@
+package de.bausteinchen.ccslopes.gametest;
+
+import java.io.ByteArrayInputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+import com.simibubi.create.AllBlocks;
+import com.simibubi.create.AllDataComponents;
+import com.simibubi.create.AllItems;
+import com.simibubi.create.content.schematics.SchematicProcessor;
+import com.simibubi.create.content.trains.track.BezierConnection;
+import com.simibubi.create.content.trains.track.TrackBlock;
+import com.simibubi.create.content.trains.track.TrackBlockEntity;
+import com.simibubi.create.content.trains.track.TrackMaterial;
+import com.simibubi.create.content.trains.track.TrackShape;
+
+import net.createmod.catnip.data.Couple;
+import de.bausteinchen.ccslopes.CopycatSlopes;
+import de.bausteinchen.ccslopes.geometry.BedCell;
+import de.bausteinchen.ccslopes.item.PlannerSettings;
+import de.bausteinchen.ccslopes.schematic.BedBuilder;
+import de.bausteinchen.ccslopes.schematic.SchematicExporter;
+import de.bausteinchen.ccslopes.schematic.SchematicWriter;
+import de.bausteinchen.ccslopes.track.TrackTarget;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtUtils;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/**
+ * In-game checks: a real Create curve and a ramp chain, exported, placed back the way Create's printer does it
+ * (with {@link SchematicProcessor}), and compared block by block including the copycat materials.
+ * Run with {@code gradlew runGameTestServer}.
+ */
+@GameTestHolder(CopycatSlopes.MOD_ID)
+@PrefixGameTestTemplate(false)
+public class CCSGameTests {
+
+    private static PlannerSettings settings(Block... mix) {
+        List<Block> m = new ArrayList<>();
+        List<Integer> w = new ArrayList<>();
+        for (Block b : mix) { m.add(b); w.add(100 / mix.length); }
+        return PlannerSettings.defaults().withMaterials(m, w);
+    }
+
+    /** Builds a curved slope: 4 up over 16 forward, 3 to the side. */
+    private static TrackTarget buildCurve(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos a = h.absolutePos(new BlockPos(4, 2, 1));
+        BlockPos b = h.absolutePos(new BlockPos(7, 6, 17));
+        BlockState track = AllBlocks.TRACK.getDefaultState().setValue(TrackBlock.SHAPE, TrackShape.ZO)
+                .setValue(TrackBlock.HAS_BE, true);
+        level.setBlock(a, track, 3);
+        level.setBlock(b, track, 3);
+        Vec3 axisA = new Vec3(0, 0, 1), axisB = new Vec3(0, 0, -1);
+        Vec3 startA = Vec3.atBottomCenterOf(a).add(axisA.scale(0.5));
+        Vec3 startB = Vec3.atBottomCenterOf(b).add(axisB.scale(0.5));
+        Vec3 up = new Vec3(0, 1, 0);
+        BezierConnection bc = new BezierConnection(Couple.create(a, b), Couple.create(startA, startB),
+                Couple.create(axisA, axisB), Couple.create(up, up), true, false, TrackMaterial.ANDESITE);
+        ((TrackBlockEntity) level.getBlockEntity(a)).addConnection(bc);
+        ((TrackBlockEntity) level.getBlockEntity(b)).addConnection(bc.secondary());
+        return TrackTarget.bezier(a, b);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void curveExportRoundTrip(GameTestHelper h) {
+        TrackTarget target = buildCurve(h);
+        PlannerSettings s = settings(Blocks.ANDESITE, Blocks.GRAVEL, Blocks.STONE_BRICKS);
+        BedBuilder.Result result = BedBuilder.build(h.getLevel(), target, s).orElseThrow(() -> new AssertionError("no path"));
+        h.assertTrue(!result.blocks().isEmpty(), "empty bed");
+        h.assertTrue(result.copycatLayers() > 0, "no copycat layers on a slope");
+        roundTrip(h, result);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void emptyCopycatsWithoutMaterial(GameTestHelper h) {
+        TrackTarget target = buildCurve(h);
+        BedBuilder.Result result = BedBuilder.build(h.getLevel(), target, PlannerSettings.defaults()).orElseThrow();
+        for (BedBuilder.Placed p : result.blocks())
+            h.assertTrue(p.isCopycat(), "non-copycat without material at " + p.pos());
+        roundTrip(h, result);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void rampChain(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockState ramp = AllBlocks.TRACK.getDefaultState().setValue(TrackBlock.SHAPE, TrackShape.AN);
+        BlockPos first = h.absolutePos(new BlockPos(8, 2, 14));
+        for (int i = 0; i < 5; i++)
+            level.setBlock(first.offset(0, i, -i), ramp, 3);
+        BedBuilder.Result result = BedBuilder.build(level, TrackTarget.ramp(first.offset(0, 2, -2)), settings(Blocks.STONE)).orElseThrow();
+        h.assertTrue(!result.blocks().isEmpty(), "empty ramp bed");
+        for (BedBuilder.Placed p : result.blocks())
+            h.assertFalse(level.getBlockState(p.pos()).getBlock() instanceof TrackBlock, "bed inside track at " + p.pos());
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void exporterGivesDeployedSchematic(GameTestHelper h) {
+        TrackTarget target = buildCurve(h);
+        ServerPlayer player = h.makeMockServerPlayerInLevel();
+        player.moveTo(Vec3.atCenterOf(target.pos()));
+        player.getInventory().clearContent();
+        SchematicExporter.generate(player, target, settings(Blocks.ANDESITE), "ccs_gametest");
+        ItemStack found = ItemStack.EMPTY;
+        for (ItemStack st : player.getInventory().items)
+            if (AllItems.SCHEMATIC.isIn(st)) found = st;
+        h.assertFalse(found.isEmpty(), "no schematic item");
+        h.assertTrue(Boolean.TRUE.equals(found.get(AllDataComponents.SCHEMATIC_DEPLOYED)), "not deployed");
+        BedBuilder.Result result = BedBuilder.build(h.getLevel(), target, settings(Blocks.ANDESITE)).orElseThrow();
+        int[] b = result.plan().bounds();
+        h.assertValueEqual(found.get(AllDataComponents.SCHEMATIC_ANCHOR), new BlockPos(b[0], b[1], b[2]), "anchor");
+        h.succeed();
+    }
+
+    /** Writes, reloads and places the schematic like Create's printer, then compares block by block. */
+    private static void roundTrip(GameTestHelper h, BedBuilder.Result result) {
+        ServerLevel level = h.getLevel();
+        try {
+            SchematicWriter.Written w = SchematicWriter.write(result.blocks());
+            CompoundTag nbt = NbtIo.readCompressed(new ByteArrayInputStream(w.gzipped()), NbtAccounter.unlimitedHeap());
+            StructureTemplate template = new StructureTemplate();
+            template.load(level.holderLookup(Registries.BLOCK), nbt);
+            h.assertValueEqual(template.getSize(), w.size(), "size");
+            StructurePlaceSettings ps = new StructurePlaceSettings();
+            ps.addProcessor(SchematicProcessor.INSTANCE);
+            template.placeInWorld(level, w.origin(), w.origin(), ps, level.getRandom(), Block.UPDATE_CLIENTS);
+        } catch (Exception e) {
+            throw new AssertionError("schematic round trip failed", e);
+        }
+        for (BedBuilder.Placed p : result.blocks()) {
+            BlockState actual = level.getBlockState(p.pos());
+            h.assertValueEqual(actual, p.state(), "state at " + p.pos());
+            if (p.isCopycat()) {
+                BlockEntity be = level.getBlockEntity(p.pos());
+                h.assertTrue(be != null, "no copycat block entity at " + p.pos());
+                CompoundTag saved = be.saveWithoutMetadata(level.registryAccess());
+                BlockState material = NbtUtils.readBlockState(level.holderLookup(Registries.BLOCK), saved.getCompound("Material"));
+                BlockState expected = p.material() != null ? p.material() : AllBlocks.COPYCAT_BASE.getDefaultState();
+                h.assertValueEqual(material, expected, "copycat material at " + p.pos() + " (" + p.cell().role() + ")");
+            }
+            if (p.cell().role() == BedCell.Role.TOP)
+                h.assertTrue(p.pos().getY() < 200, "sanity");
+        }
+    }
+}
