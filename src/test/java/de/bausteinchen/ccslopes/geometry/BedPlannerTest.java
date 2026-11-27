@@ -160,6 +160,25 @@ class BedPlannerTest {
                 BedPlanner.plan(path, settings(5, 2), WorldProbe.ALL_AIR));
     }
 
+    @Test
+    void endsAreFullBlocks() {
+        // flat-ended slope like Create builds it: starts at y 10 going +z, ends 4 higher, flat tangents
+        TrackPath path = new CubicBezierPath(new Vec3d(0.5, 10, 1), new Vec3d(0.5, 10, 6), new Vec3d(0.5, 14, 11),
+                new Vec3d(0.5, 14, 16), Vec3d.UP, Vec3d.UP);
+        BedPlan plan = BedPlanner.plan(path, settings(3, 0), WorldProbe.ALL_AIR);
+        for (BedCell c : plan.cells()) {
+            if (c.z() == 1) {
+                assertEquals(8, c.layers(), "start " + c);
+                assertEquals(9, c.y(), "start " + c);
+            }
+            if (c.z() == 15) {
+                assertEquals(8, c.layers(), "end " + c);
+                assertEquals(13, c.y(), "end " + c);
+            }
+        }
+        assertTrue(plan.cells().stream().anyMatch(c -> !c.isFull()), "slope should still use layers");
+    }
+
     private static HeightField denseField(TrackPath path, BedSettings s) {
         HeightField f = new HeightField();
         int n = 4000;

@@ -10,6 +10,8 @@ import java.util.List;
  */
 public final class BedPlanner {
     private static final double EPS = 1e-6;
+    /** How far the height may be moved to make an end column a full block (in blocks). */
+    static final double END_SNAP = 0.25;
 
     private BedPlanner() {}
 
@@ -26,8 +28,18 @@ public final class BedPlanner {
         List<BedCell> cells = new ArrayList<>();
         int ungrounded = 0;
 
+        Vec3d start = path.position(0), end = path.position(1);
+        Vec3d startDir = horizontal(path.tangent(0)), endDir = horizontal(path.tangent(1)).scale(-1);
+
         for (HeightField.Column c : field.columns()) {
             double top = Math.floor(c.minY * 8 + EPS) / 8d;
+            // First and last block of the bed are always full blocks, flush with the track blocks they meet.
+            // Without this the conservative sampling can leave 7/8 layers there, a small hollow before the rise.
+            if (isEndColumn(c, start, startDir) || isEndColumn(c, end, endDir)) {
+                double whole = Math.round(c.minY);
+                if (Math.abs(whole - c.minY) <= END_SNAP)
+                    top = whole;
+            }
             int base = (int) Math.floor(top + EPS);
             int layers = (int) Math.round((top - base) * 8);
 
@@ -76,5 +88,18 @@ public final class BedPlanner {
         cells.sort(ORDER);
         Vec3d a = path.position(0), b = path.position(1);
         return new BedPlan(cells, path.length(), b.y() - a.y(), a.horizontalDistance(b), ungrounded);
+    }
+
+    private static Vec3d horizontal(Vec3d v) {
+        return new Vec3d(v.x(), 0, v.z()).normalize();
+    }
+
+    /** Column whose centre lies within the first block along the track, measured from one end inwards. */
+    private static boolean isEndColumn(HeightField.Column c, Vec3d endPoint, Vec3d inwards) {
+        if (inwards.length() < 0.5)
+            return false;
+        Vec3d centre = new Vec3d(c.x + 0.5, endPoint.y(), c.z + 0.5);
+        double along = centre.sub(endPoint).dot(inwards);
+        return along > -0.5 && along < 1.0;
     }
 }
