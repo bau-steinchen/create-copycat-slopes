@@ -3,7 +3,6 @@
   "item.create_copycat_slopes.track_bed_planner.tooltip.1": "Rechtsklick auf eine Gleissteigung: Menü öffnen",
   "item.create_copycat_slopes.track_bed_planner.tooltip.2": "Schleichen + Rechtsklick auf Gleis: Verbindung wechseln",
   "item.create_copycat_slopes.track_bed_planner.tooltip.3": "Schleichen + Rechtsklick in die Luft: Vorschau entfernen",
-
   "create_copycat_slopes.gui.title": "Gleisbett-Planer",
   "create_copycat_slopes.gui.name": "Name der Schematic",
   "create_copycat_slopes.gui.name.tooltip": "Dateiname der Schematic (ohne .nbt)",
@@ -31,7 +30,7 @@
   "create_copycat_slopes.gui.subgrade_depth": "Unterbau-Tiefe: %s",
   "create_copycat_slopes.gui.subgrade.empty_slot": "Unterbau-Slot ist leer",
   "create_copycat_slopes.gui.subgrade.ungrounded": "%s Spalten ohne Boden (orange)",
-  "create_copycat_slopes.gui.even": "Gleich verteilen",
+  "create_copycat_slopes.gui.even": "Gleich",
   "create_copycat_slopes.gui.even.tooltip": "Alle gesetzten Materialien wieder auf gleiche Anteile setzen",
   "create_copycat_slopes.gui.generate": "Schematic erstellen",
   "create_copycat_slopes.gui.generate.tooltip": "Erzeugt eine Schematic, die schon an der richtigen Stelle unter der Schiene platziert ist",
@@ -54,7 +53,6 @@
   "create_copycat_slopes.gui.demand.layers": "%s Copycat-Layer",
   "create_copycat_slopes.gui.demand.blocks": "%s Copycat-Blöcke",
   "create_copycat_slopes.gui.demand.blocked": "%s Zellen sind schon belegt (rot)",
-
   "create_copycat_slopes.message.no_track": "Das ist kein geneigtes Gleis",
   "create_copycat_slopes.message.too_far": "Zu weit vom Gleis entfernt (höchstens %s Blöcke)",
   "create_copycat_slopes.message.empty": "Unter diesem Gleis gibt es nichts zu bauen",
@@ -62,5 +60,7 @@
   "create_copycat_slopes.message.io_error": "Die Schematic konnte nicht gespeichert werden",
   "create_copycat_slopes.message.created": "Schematic %s erstellt: %s Blöcke, davon %s Copycat-Layer und %s Copycat-Blöcke. Sie ist schon platziert.",
   "create_copycat_slopes.message.connection": "Verbindung %s von %s gewählt",
-  "create_copycat_slopes.message.cleared": "Vorschau entfernt"
+  "create_copycat_slopes.message.cleared": "Vorschau entfernt",
+  "create_copycat_slopes.gui.reroll": "Neu würfeln",
+  "create_copycat_slopes.gui.reroll.tooltip": "Materialien neu zufällig verteilen. Die Anteile bleiben exakt, Vorschau und Schematic bleiben gleich."
 }

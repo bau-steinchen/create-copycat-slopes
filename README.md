@@ -16,8 +16,8 @@ The menu has a rotatable 3D preview (left drag rotates, right drag pans, wheel z
 the settings (bed width 1–9, offset, bed depth, clearance, parallel tracks with spacing 3–16, count and side,
 "fill subgrade" with depth 1–32 and its own material slot) and a material mix with 6 ghost slots.
 Click a slot with a block from the inventory, shift-click a block in the inventory or drag one in from JEI.
-Right-click clears a slot. Percentages are applied exactly and deterministically, so the cannon builds exactly
-what the preview shows. No material at all means empty copycats.
+Right-click clears a slot. Percentages are applied exactly and the materials are scattered randomly over the bed
+with a stored seed ("Reroll" picks a new one), so the cannon builds exactly what the preview shows. No material at all means empty copycats.
 
 "Create schematic" writes `schematics/uploaded/<player>/<name>.nbt` on the server (plus a copy in the client's
 `schematics/` folder) and gives a deployed schematic item anchored at the bed's lower corner.

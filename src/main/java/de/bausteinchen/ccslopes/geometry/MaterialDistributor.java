@@ -3,8 +3,9 @@ package de.bausteinchen.ccslopes.geometry;
 /**
  * Deterministic, exact distribution of materials over an ordered list of cells.
  * <p>
- * Counts are fixed first (largest remainder method, ties to the lower slot), then each cell in order gets the
- * material that lags furthest behind its target, so every stretch of the bed keeps roughly the same ratio.
+ * Counts are always fixed exactly first (largest remainder method, ties to the lower slot). {@link #scatter}
+ * then shuffles their positions with a seed, so materials are mixed randomly over the whole bed while the counts
+ * stay exact and preview and export (same seed) stay identical. {@link #distribute} spreads them evenly instead.
  */
 public final class MaterialDistributor {
     private MaterialDistributor() {}
@@ -36,6 +37,32 @@ public final class MaterialDistributor {
             }
             out[j] = best;
             given[best]++;
+        }
+        return out;
+    }
+
+    /**
+     * Exact counts like {@link #distribute}, but the positions are shuffled with the given seed.
+     *
+     * @return per cell the slot index, or -1 for all cells if no slot is active
+     */
+    public static int[] scatter(int[] weights, int n, long seed) {
+        int[] out = new int[n];
+        int[] quota = quotas(weights, n);
+        if (quota == null) {
+            java.util.Arrays.fill(out, -1);
+            return out;
+        }
+        int k = 0;
+        for (int i = 0; i < quota.length; i++)
+            for (int j = 0; j < quota[i]; j++)
+                out[k++] = i;
+        java.util.Random random = new java.util.Random(seed);
+        for (int i = n - 1; i > 0; i--) {
+            int j = random.nextInt(i + 1);
+            int tmp = out[i];
+            out[i] = out[j];
+            out[j] = tmp;
         }
         return out;
     }

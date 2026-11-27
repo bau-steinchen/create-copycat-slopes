@@ -19,9 +19,10 @@ import net.minecraft.world.level.block.Blocks;
 /**
  * Everything the planner menu can set. Stored on the planner item as a data component and sent with the
  * generate request. Empty material slots are {@link Blocks#AIR}.
+ * The seed decides where each material goes; the same seed always gives the same bed.
  */
 public record PlannerSettings(Geometry geometry, List<Block> materials, List<Integer> weights, Block subgradeMaterial,
-                              boolean mixForFull, boolean ghostBlocks) {
+                              boolean mixForFull, boolean ghostBlocks, long seed) {
 
     public static final int SLOTS = 6;
 
@@ -75,7 +76,8 @@ public record PlannerSettings(Geometry geometry, List<Block> materials, List<Int
             Codec.INT.listOf().optionalFieldOf("weights", emptyWeights()).forGetter(PlannerSettings::weights),
             BuiltInRegistries.BLOCK.byNameCodec().optionalFieldOf("subgrade_material", Blocks.AIR).forGetter(PlannerSettings::subgradeMaterial),
             Codec.BOOL.optionalFieldOf("mix_for_full", true).forGetter(PlannerSettings::mixForFull),
-            Codec.BOOL.optionalFieldOf("ghost_blocks", true).forGetter(PlannerSettings::ghostBlocks)
+            Codec.BOOL.optionalFieldOf("ghost_blocks", true).forGetter(PlannerSettings::ghostBlocks),
+            Codec.LONG.optionalFieldOf("seed", 0L).forGetter(PlannerSettings::seed)
     ).apply(i, PlannerSettings::new));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, PlannerSettings> STREAM_CODEC =
@@ -99,7 +101,7 @@ public record PlannerSettings(Geometry geometry, List<Block> materials, List<Int
     private static List<Integer> emptyWeights() { return Collections.nCopies(SLOTS, 0); }
 
     public static PlannerSettings defaults() {
-        return new PlannerSettings(Geometry.defaults(), emptyMaterials(), emptyWeights(), Blocks.AIR, true, true);
+        return new PlannerSettings(Geometry.defaults(), emptyMaterials(), emptyWeights(), Blocks.AIR, true, true, 0L);
     }
 
     public boolean hasMaterial(int slot) {
@@ -119,28 +121,32 @@ public record PlannerSettings(Geometry geometry, List<Block> materials, List<Int
     }
 
     public PlannerSettings withGeometry(Geometry g) {
-        return new PlannerSettings(g, materials, weights, subgradeMaterial, mixForFull, ghostBlocks);
+        return new PlannerSettings(g, materials, weights, subgradeMaterial, mixForFull, ghostBlocks, seed);
     }
 
     public PlannerSettings withMaterials(List<Block> m, List<Integer> w) {
-        return new PlannerSettings(geometry, m, w, subgradeMaterial, mixForFull, ghostBlocks);
+        return new PlannerSettings(geometry, m, w, subgradeMaterial, mixForFull, ghostBlocks, seed);
     }
 
     public PlannerSettings withSubgradeMaterial(Block b) {
-        return new PlannerSettings(geometry, materials, weights, b, mixForFull, ghostBlocks);
+        return new PlannerSettings(geometry, materials, weights, b, mixForFull, ghostBlocks, seed);
     }
 
     public PlannerSettings withMixForFull(boolean v) {
-        return new PlannerSettings(geometry, materials, weights, subgradeMaterial, v, ghostBlocks);
+        return new PlannerSettings(geometry, materials, weights, subgradeMaterial, v, ghostBlocks, seed);
     }
 
     public PlannerSettings withGhostBlocks(boolean v) {
-        return new PlannerSettings(geometry, materials, weights, subgradeMaterial, mixForFull, v);
+        return new PlannerSettings(geometry, materials, weights, subgradeMaterial, mixForFull, v, seed);
+    }
+
+    public PlannerSettings withSeed(long v) {
+        return new PlannerSettings(geometry, materials, weights, subgradeMaterial, mixForFull, ghostBlocks, v);
     }
 
     public PlannerSettings clamped(int maxWidth) {
         List<Integer> w = new ArrayList<>(SLOTS);
         for (int i = 0; i < SLOTS; i++) w.add(Mth.clamp(weights.get(i), 0, 100));
-        return new PlannerSettings(geometry.clamped(maxWidth), materials, w, subgradeMaterial, mixForFull, ghostBlocks);
+        return new PlannerSettings(geometry.clamped(maxWidth), materials, w, subgradeMaterial, mixForFull, ghostBlocks, seed);
     }
 }

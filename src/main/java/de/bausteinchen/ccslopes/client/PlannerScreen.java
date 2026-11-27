@@ -125,8 +125,10 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
                     settings.weights().get(i), v -> Component.literal(v + " %"), v -> setWeight(slot, v)));
         }
 
+        addRenderableWidget(Button.builder(tr("gui.reroll"), b -> reroll())
+                .bounds(l + 251, t + INV_Y, 73, 16).tooltip(Tooltip.create(tr("gui.reroll.tooltip"))).build());
         addRenderableWidget(Button.builder(tr("gui.even"), b -> evenWeights())
-                .bounds(l + 176, t + INV_Y, 148, 16).tooltip(Tooltip.create(tr("gui.even.tooltip"))).build());
+                .bounds(l + 176, t + INV_Y, 73, 16).tooltip(Tooltip.create(tr("gui.even.tooltip"))).build());
         generateButton = addRenderableWidget(Button.builder(tr("gui.generate"), b -> generate())
                 .bounds(l + 176, t + INV_Y + 20, 148, 20).build());
 
@@ -217,6 +219,11 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
             evenWeights(); // presence changed: split evenly again
         }
         updateWidgetStates();
+        dirty();
+    }
+
+    private void reroll() {
+        settings = settings.withSeed(new java.util.Random().nextLong());
         dirty();
     }
 

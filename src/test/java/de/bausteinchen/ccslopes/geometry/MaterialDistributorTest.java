@@ -54,4 +54,29 @@ class MaterialDistributorTest {
         assertArrayEquals(MaterialDistributor.distribute(new int[] {13, 27, 60, 0, 0, 0}, 777),
                 MaterialDistributor.distribute(new int[] {13, 27, 60, 0, 0, 0}, 777));
     }
+
+    @Test
+    void scatterKeepsExactCounts() {
+        int[] slots = MaterialDistributor.scatter(new int[] {70, 20, 10, 0, 0, 0}, 200, 42);
+        int[] count = new int[6];
+        for (int s : slots) count[s]++;
+        assertArrayEquals(new int[] {140, 40, 20, 0, 0, 0}, count);
+    }
+
+    @Test
+    void scatterIsRandomButReproducible() {
+        int[] a = MaterialDistributor.scatter(new int[] {50, 50, 0, 0, 0, 0}, 400, 7);
+        assertArrayEquals(a, MaterialDistributor.scatter(new int[] {50, 50, 0, 0, 0, 0}, 400, 7));
+        assertFalse(java.util.Arrays.equals(a, MaterialDistributor.scatter(new int[] {50, 50, 0, 0, 0, 0}, 400, 8)));
+        // not striped: plenty of neighbours with the same material
+        int same = 0;
+        for (int i = 0; i + 1 < a.length; i++) if (a[i] == a[i + 1]) same++;
+        assertTrue(same > 120, "looks alternating: " + same);
+    }
+
+    @Test
+    void scatterWithoutMaterialIsEmpty() {
+        for (int s : MaterialDistributor.scatter(new int[6], 10, 1))
+            assertEquals(-1, s);
+    }
 }

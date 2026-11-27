@@ -83,7 +83,7 @@ public final class BedBuilder {
         }
         int[] slotOf = new int[cells.size()];
         java.util.Arrays.fill(slotOf, firstSlot);
-        int[] assigned = MaterialDistributor.distribute(weights, mixIndices.size());
+        int[] assigned = MaterialDistributor.scatter(weights, mixIndices.size(), settings.seed());
         for (int j = 0; j < mixIndices.size(); j++)
             slotOf[mixIndices.get(j)] = assigned[j];
 
