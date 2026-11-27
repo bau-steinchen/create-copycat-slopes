@@ -1,0 +1,540 @@
+package de.bausteinchen.ccslopes.client;
+
+import static de.bausteinchen.ccslopes.menu.PlannerMenu.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+
+import de.bausteinchen.ccslopes.CCSConfig;
+import de.bausteinchen.ccslopes.geometry.BedSettings;
+import de.bausteinchen.ccslopes.geometry.MaterialDistributor;
+import de.bausteinchen.ccslopes.geometry.TrackPath;
+import de.bausteinchen.ccslopes.item.PlannerSettings;
+import de.bausteinchen.ccslopes.item.TrackBedPlannerItem;
+import de.bausteinchen.ccslopes.menu.PlannerMenu;
+import de.bausteinchen.ccslopes.network.CCSNetwork;
+import de.bausteinchen.ccslopes.schematic.BedBuilder;
+import de.bausteinchen.ccslopes.track.TrackPaths;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.renderer.Rect2i;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.neoforge.network.PacketDistributor;
+import org.lwjgl.glfw.GLFW;
+
+/**
+ * Planner menu: 3D preview on top, settings in the middle, material mix and inventory at the bottom.
+ * Every change recomputes the bed (debounced) and stores the settings on the item.
+ */
+public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
+    private static final int SUBGRADE_SLOT = 6;
+    private static final int COL_A = 6, COL_B = 168, COL_W = 156, HALF_W = 77;
+    private static final int RECOMPUTE_DELAY_TICKS = 3;
+
+    private PlannerSettings settings;
+    private final Optional<TrackPath> path;
+    private BedBuilder.Result result;
+    private final PreviewRenderer preview = new PreviewRenderer();
+    private int dirtyTicks = -1;
+    private int dragButton = -1;
+    private long lastPreviewClick;
+
+    private EditBox nameBox;
+    private IntSlider spacingSlider, countSlider, subgradeDepthSlider;
+    private CycleButton<BedSettings.Side> sideButton;
+    private CycleButton<Boolean> fillGapButton;
+    private Button generateButton;
+    private final IntSlider[] weightSliders = new IntSlider[PlannerSettings.SLOTS];
+
+    public PlannerScreen(PlannerMenu menu, Inventory inventory, Component title) {
+        super(menu, inventory, title);
+        this.imageWidth = WIDTH;
+        this.imageHeight = HEIGHT;
+        this.settings = TrackBedPlannerItem.settings(TrackBedPlannerItem.held(inventory.player))
+                .clamped(CCSConfig.maxBedWidth());
+        this.path = TrackPaths.resolve(inventory.player.level(), menu.target);
+        this.inventoryLabelY = 10000; // no "Inventory" label
+    }
+
+    // ------------------------------------------------------------------ widgets
+
+    @Override
+    protected void init() {
+        super.init();
+        int l = leftPos, t = topPos;
+        PlannerSettings.Geometry geo = settings.geometry();
+
+        String oldName = nameBox == null ? menu.target.defaultName() : nameBox.getValue();
+        nameBox = new EditBox(font, l + COL_A + 1, t + row(0), COL_W - 2, 14, tr("gui.name"));
+        nameBox.setMaxLength(48);
+        nameBox.setValue(oldName);
+        nameBox.setTooltip(Tooltip.create(tr("gui.name.tooltip")));
+        addRenderableWidget(nameBox);
+
+        addRenderableWidget(new IntSlider(l + COL_A, t + row(1), COL_W, 14, 1, CCSConfig.maxBedWidth(), 1, geo.bedWidth(),
+                v -> tr("gui.bed_width", v), v -> geometry(g -> with(g, "width", v))));
+        addRenderableWidget(new IntSlider(l + COL_A, t + row(2), COL_W, 14, -4, 4, 1, geo.bedOffset(),
+                v -> v == 0 ? tr("gui.bed_offset.centred") : tr("gui.bed_offset", (v > 0 ? "+" : "") + v),
+                v -> geometry(g -> with(g, "offset", v))));
+        addRenderableWidget(new IntSlider(l + COL_A, t + row(3), COL_W, 14, 0, 8, 1, geo.bedDepth(),
+                v -> tr("gui.bed_depth", v), v -> geometry(g -> with(g, "depth", v))));
+        addRenderableWidget(new IntSlider(l + COL_A, t + row(4), COL_W, 14, 0, 4, 1, geo.clearancePx(),
+                v -> tr("gui.clearance", v), v -> geometry(g -> with(g, "clearance", v))));
+        addRenderableWidget(CycleButton.onOffBuilder(settings.ghostBlocks())
+                .create(l + COL_A, t + row(5), HALF_W, 14, tr("gui.ghosts"), (b, v) -> { settings = settings.withGhostBlocks(v); dirty(); }))
+                .setTooltip(Tooltip.create(tr("gui.ghosts.tooltip")));
+        addRenderableWidget(CycleButton.onOffBuilder(settings.mixForFull())
+                .create(l + COL_A + HALF_W + 2, t + row(5), HALF_W, 14, tr("gui.mix_full"), (b, v) -> { settings = settings.withMixForFull(v); dirty(); }))
+                .setTooltip(Tooltip.create(tr("gui.mix_full.tooltip")));
+
+        addRenderableWidget(CycleButton.onOffBuilder(geo.parallel())
+                .create(l + COL_B, t + row(0), HALF_W, 14, tr("gui.parallel"), (b, v) -> geometry(g -> with(g, "parallel", v ? 1 : 0))))
+                .setTooltip(Tooltip.create(tr("gui.parallel.tooltip")));
+        sideButton = addRenderableWidget(CycleButton.<BedSettings.Side>builder(s -> tr("gui.side." + s.name().toLowerCase(Locale.ROOT)))
+                .withValues(BedSettings.Side.values()).withInitialValue(geo.side())
+                .create(l + COL_B + HALF_W + 2, t + row(0), HALF_W, 14, tr("gui.side"), (b, v) -> geometry(g -> withSide(g, v))));
+        spacingSlider = addRenderableWidget(new IntSlider(l + COL_B, t + row(1), COL_W, 14, 3, 16, 1, geo.spacing(),
+                v -> tr("gui.spacing", v), v -> geometry(g -> with(g, "spacing", v))));
+        spacingSlider.setTooltip(Tooltip.create(tr("gui.spacing.tooltip")));
+        countSlider = addRenderableWidget(new IntSlider(l + COL_B, t + row(2), HALF_W, 14, 1, 3, 1, geo.parallelCount(),
+                v -> tr("gui.count", v), v -> geometry(g -> with(g, "count", v))));
+        fillGapButton = addRenderableWidget(CycleButton.onOffBuilder(geo.fillGap())
+                .create(l + COL_B + HALF_W + 2, t + row(2), HALF_W, 14, tr("gui.fill_gap"), (b, v) -> geometry(g -> with(g, "fill_gap", v ? 1 : 0))));
+        addRenderableWidget(CycleButton.onOffBuilder(geo.subgrade())
+                .create(l + COL_B, t + row(3), COL_W - 24, 14, tr("gui.subgrade"), (b, v) -> geometry(g -> with(g, "subgrade", v ? 1 : 0))))
+                .setTooltip(Tooltip.create(tr("gui.subgrade.tooltip")));
+        subgradeDepthSlider = addRenderableWidget(new IntSlider(l + COL_B, t + row(4), COL_W, 14, 1, 32, 1, geo.subgradeDepth(),
+                v -> tr("gui.subgrade_depth", v), v -> geometry(g -> with(g, "subgrade_depth", v))));
+
+        for (int i = 0; i < PlannerSettings.SLOTS; i++) {
+            final int slot = i;
+            weightSliders[i] = addRenderableWidget(new IntSlider(l + mixColumnX(i) + 2, t + MIX_Y + 22, 50, 12, 0, 100, 5,
+                    settings.weights().get(i), v -> Component.literal(v + " %"), v -> setWeight(slot, v)));
+        }
+
+        addRenderableWidget(Button.builder(tr("gui.even"), b -> evenWeights())
+                .bounds(l + 176, t + INV_Y, 148, 16).tooltip(Tooltip.create(tr("gui.even.tooltip"))).build());
+        generateButton = addRenderableWidget(Button.builder(tr("gui.generate"), b -> generate())
+                .bounds(l + 176, t + INV_Y + 20, 148, 20).build());
+
+        updateWidgetStates();
+        if (result == null)
+            recompute();
+    }
+
+    private static int row(int r) {
+        return SETTINGS_Y + r * ROW;
+    }
+
+    private static int mixColumnX(int i) {
+        return 6 + i * 54;
+    }
+
+    private static net.minecraft.network.chat.MutableComponent tr(String key, Object... args) {
+        return Component.translatable("create_copycat_slopes." + key, args);
+    }
+
+    private void updateWidgetStates() {
+        PlannerSettings.Geometry g = settings.geometry();
+        spacingSlider.active = g.parallel();
+        countSlider.active = g.parallel();
+        sideButton.active = g.parallel();
+        fillGapButton.active = g.parallel();
+        subgradeDepthSlider.active = g.subgrade();
+        for (int i = 0; i < PlannerSettings.SLOTS; i++) {
+            weightSliders[i].active = settings.hasMaterial(i);
+            weightSliders[i].set(settings.weights().get(i));
+        }
+        if (generateButton != null) {
+            int max = CCSConfig.maxBlocks();
+            boolean ok = result != null && !result.blocks().isEmpty() && result.blocks().size() <= max;
+            generateButton.active = ok;
+            Component reason = result == null ? tr("gui.reason.no_track")
+                    : result.blocks().isEmpty() ? tr("gui.reason.empty")
+                    : result.blocks().size() > max ? tr("gui.reason.too_big", result.blocks().size(), max)
+                    : tr("gui.generate.tooltip");
+            generateButton.setTooltip(Tooltip.create(reason));
+        }
+    }
+
+    // ------------------------------------------------------------------ settings changes
+
+    private interface GeoEdit { PlannerSettings.Geometry apply(PlannerSettings.Geometry g); }
+
+    private void geometry(GeoEdit edit) {
+        settings = settings.withGeometry(edit.apply(settings.geometry()));
+        updateWidgetStates();
+        dirty();
+    }
+
+    private static PlannerSettings.Geometry with(PlannerSettings.Geometry g, String field, int v) {
+        return new PlannerSettings.Geometry(
+                field.equals("width") ? v : g.bedWidth(),
+                field.equals("offset") ? v : g.bedOffset(),
+                field.equals("parallel") ? v != 0 : g.parallel(),
+                field.equals("spacing") ? v : g.spacing(),
+                field.equals("count") ? v : g.parallelCount(),
+                g.side(),
+                field.equals("fill_gap") ? v != 0 : g.fillGap(),
+                field.equals("depth") ? v : g.bedDepth(),
+                field.equals("clearance") ? v : g.clearancePx(),
+                field.equals("subgrade") ? v != 0 : g.subgrade(),
+                field.equals("subgrade_depth") ? v : g.subgradeDepth());
+    }
+
+    private static PlannerSettings.Geometry withSide(PlannerSettings.Geometry g, BedSettings.Side side) {
+        return new PlannerSettings.Geometry(g.bedWidth(), g.bedOffset(), g.parallel(), g.spacing(), g.parallelCount(),
+                side, g.fillGap(), g.bedDepth(), g.clearancePx(), g.subgrade(), g.subgradeDepth());
+    }
+
+    private void setWeight(int slot, int v) {
+        List<Integer> w = new ArrayList<>(settings.weights());
+        w.set(slot, v);
+        settings = settings.withMaterials(settings.materials(), w);
+        dirty();
+    }
+
+    private void setMaterial(int slot, Block block) {
+        if (slot == SUBGRADE_SLOT) {
+            settings = settings.withSubgradeMaterial(block);
+        } else {
+            List<Block> m = new ArrayList<>(settings.materials());
+            m.set(slot, block);
+            settings = settings.withMaterials(m, settings.weights());
+            evenWeights(); // presence changed: split evenly again
+        }
+        updateWidgetStates();
+        dirty();
+    }
+
+    private void evenWeights() {
+        boolean[] present = new boolean[PlannerSettings.SLOTS];
+        for (int i = 0; i < present.length; i++) present[i] = settings.hasMaterial(i);
+        int[] even = MaterialDistributor.evenWeights(present);
+        List<Integer> w = new ArrayList<>();
+        for (int v : even) w.add(v);
+        settings = settings.withMaterials(settings.materials(), w);
+        updateWidgetStates();
+        dirty();
+    }
+
+    /** Accepts a block for a ghost slot (used by clicks and by JEI drag and drop). */
+    public boolean acceptGhost(int slot, ItemStack stack) {
+        if (!(stack.getItem() instanceof BlockItem bi))
+            return false;
+        setMaterial(slot, bi.getBlock());
+        return true;
+    }
+
+    public List<Rect2i> ghostSlotAreas() {
+        List<Rect2i> out = new ArrayList<>();
+        for (int i = 0; i <= SUBGRADE_SLOT; i++) {
+            int[] p = ghostSlotPos(i);
+            out.add(new Rect2i(leftPos + p[0], topPos + p[1], 18, 18));
+        }
+        return out;
+    }
+
+    private static int[] ghostSlotPos(int slot) {
+        if (slot == SUBGRADE_SLOT)
+            return new int[] {COL_B + COL_W - 20, row(3) - 2};
+        return new int[] {mixColumnX(slot) + 18, MIX_Y + 1};
+    }
+
+    private int ghostSlotAt(double mx, double my) {
+        List<Rect2i> areas = ghostSlotAreas();
+        for (int i = 0; i < areas.size(); i++)
+            if (areas.get(i).contains((int) mx, (int) my))
+                return i;
+        return -1;
+    }
+
+    private Block ghostBlock(int slot) {
+        return slot == SUBGRADE_SLOT ? settings.subgradeMaterial() : settings.materials().get(slot);
+    }
+
+    private void dirty() {
+        dirtyTicks = RECOMPUTE_DELAY_TICKS;
+    }
+
+    private void recompute() {
+        ClientPlannerState.showGhosts = settings.ghostBlocks();
+        result = path.isPresent() && minecraft != null && minecraft.level != null
+                ? BedBuilder.build(minecraft.level, path.get(), settings) : null;
+        ClientPlannerState.selected = menu.target;
+        ClientPlannerState.preview = result;
+        updateWidgetStates();
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        if (dirtyTicks >= 0 && dirtyTicks-- == 0) {
+            recompute();
+            PacketDistributor.sendToServer(new CCSNetwork.SaveSettings(settings));
+        }
+    }
+
+    private void generate() {
+        if (dirtyTicks >= 0) {
+            dirtyTicks = -1;
+            recompute();
+        }
+        PacketDistributor.sendToServer(new CCSNetwork.SaveSettings(settings));
+        PacketDistributor.sendToServer(new CCSNetwork.Generate(menu.target, settings, nameBox.getValue()));
+    }
+
+    @Override
+    public void removed() {
+        if (dirtyTicks >= 0)
+            PacketDistributor.sendToServer(new CCSNetwork.SaveSettings(settings));
+        super.removed();
+    }
+
+    // ------------------------------------------------------------------ input
+
+    private boolean inPreview(double mx, double my) {
+        return mx >= leftPos + 6 && mx < leftPos + WIDTH - 6 && my >= topPos + PREVIEW_TOP && my < topPos + PREVIEW_TOP + PREVIEW_HEIGHT;
+    }
+
+    @Override
+    public boolean mouseClicked(double mx, double my, int button) {
+        int ghost = ghostSlotAt(mx, my);
+        if (ghost >= 0) {
+            ItemStack carried = menu.getCarried();
+            if (button == 1 || (carried.isEmpty() && hasShiftDown()))
+                setMaterial(ghost, Blocks.AIR);
+            else if (!carried.isEmpty())
+                acceptGhost(ghost, carried);
+            return true;
+        }
+        if (hasShiftDown() && hoveredSlot != null && hoveredSlot.hasItem() && menu.getCarried().isEmpty()) {
+            for (int i = 0; i < PlannerSettings.SLOTS; i++)
+                if (!settings.hasMaterial(i)) {
+                    acceptGhost(i, hoveredSlot.getItem());
+                    break;
+                }
+            return true;
+        }
+        // preview toggles
+        if (toggleAt(mx, my, 0)) { preview.showTrack = !preview.showTrack; return true; }
+        if (toggleAt(mx, my, 1)) { preview.showContext = !preview.showContext; return true; }
+        if (inPreview(mx, my)) {
+            long now = System.currentTimeMillis();
+            if (button == 0 && now - lastPreviewClick < 300)
+                preview.reset();
+            lastPreviewClick = now;
+            dragButton = button;
+            return true;
+        }
+        return super.mouseClicked(mx, my, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        if (dragButton >= 0) {
+            if (dragButton == 0) {
+                preview.yaw += (float) dx * 0.8f;
+                preview.pitch = Math.max(-90, Math.min(90, preview.pitch + (float) dy * 0.8f));
+            } else {
+                preview.panX += (float) dx;
+                preview.panY += (float) dy;
+            }
+            return true;
+        }
+        return super.mouseDragged(mx, my, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        if (dragButton >= 0) {
+            dragButton = -1;
+            return true;
+        }
+        return super.mouseReleased(mx, my, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mx, double my, double sx, double sy) {
+        if (inPreview(mx, my)) {
+            preview.zoom = (float) Math.max(0.2, Math.min(12, preview.zoom * Math.pow(1.15, sy)));
+            return true;
+        }
+        return super.mouseScrolled(mx, my, sx, sy);
+    }
+
+    @Override
+    public boolean keyPressed(int key, int scan, int mods) {
+        if (nameBox.isFocused() && key != GLFW.GLFW_KEY_ESCAPE)
+            return nameBox.keyPressed(key, scan, mods) || nameBox.canConsumeInput();
+        return super.keyPressed(key, scan, mods);
+    }
+
+    private int[] toggleRect(int i) {
+        int w = 54, x = leftPos + WIDTH - 8 - (i + 1) * (w + 2), y = topPos + PREVIEW_TOP + 2;
+        return new int[] {x, y, w, 12};
+    }
+
+    private boolean toggleAt(double mx, double my, int i) {
+        int[] r = toggleRect(i);
+        return mx >= r[0] && mx < r[0] + r[2] && my >= r[1] && my < r[1] + r[3];
+    }
+
+    // ------------------------------------------------------------------ rendering
+
+    @Override
+    protected void renderBg(GuiGraphics g, float partial, int mx, int my) {
+        int l = leftPos, t = topPos;
+        // panel
+        g.fill(l, t, l + imageWidth, t + imageHeight, 0xFF3B3A36);
+        g.fill(l + 1, t + 1, l + imageWidth - 1, t + imageHeight - 1, 0xFFC9C2B1);
+        g.fill(l + 2, t + 2, l + imageWidth - 2, t + 13, 0xFFA89F8A);
+        // preview
+        int px0 = l + 6, py0 = t + PREVIEW_TOP, px1 = l + WIDTH - 6, py1 = py0 + PREVIEW_HEIGHT;
+        g.fill(px0 - 1, py0 - 1, px1 + 1, py1 + 1, 0xFF222222);
+        g.fill(px0, py0, px1, py1, 0xFF2E3B47);
+        if (result != null && path.isPresent())
+            preview.render(g, px0, py0, px1, py1, result, path.get(), settings.geometry().toBed(false).trackCentres());
+        else
+            g.drawCenteredString(font, tr("gui.reason.no_track"), (px0 + px1) / 2, (py0 + py1) / 2 - 4, 0xFFFF8080);
+        renderToggle(g, 0, tr("gui.show_track"), preview.showTrack);
+        renderToggle(g, 1, tr("gui.show_context"), preview.showContext);
+
+        // slots
+        for (int i = 0; i <= SUBGRADE_SLOT; i++)
+            renderGhostSlot(g, i, mx, my);
+        for (net.minecraft.world.inventory.Slot s : menu.slots)
+            slotFrame(g, l + s.x - 1, t + s.y - 1);
+    }
+
+    private void renderToggle(GuiGraphics g, int i, Component label, boolean on) {
+        int[] r = toggleRect(i);
+        g.fill(r[0], r[1], r[0] + r[2], r[1] + r[3], on ? 0xC0507040 : 0xC0404040);
+        g.drawCenteredString(font, label, r[0] + r[2] / 2, r[1] + 2, on ? 0xFFFFFFFF : 0xFFAAAAAA);
+    }
+
+    private static void slotFrame(GuiGraphics g, int x, int y) {
+        g.fill(x, y, x + 18, y + 18, 0xFF373737);
+        g.fill(x + 1, y + 1, x + 18, y + 18, 0xFFFFFFFF);
+        g.fill(x + 1, y + 1, x + 17, y + 17, 0xFF8B8B8B);
+    }
+
+    private void renderGhostSlot(GuiGraphics g, int slot, int mx, int my) {
+        int[] p = ghostSlotPos(slot);
+        int x = leftPos + p[0], y = topPos + p[1];
+        boolean enabled = slot != SUBGRADE_SLOT || settings.geometry().subgrade();
+        slotFrame(g, x, y);
+        Block block = ghostBlock(slot);
+        if (block != Blocks.AIR) {
+            g.renderItem(new ItemStack(block), x + 1, y + 1);
+            if (minecraft != null && BedBuilder.materialState(minecraft.level, block) == null)
+                g.fill(x + 1, y + 1, x + 17, y + 17, 0x80FF2020);
+        }
+        if (!enabled)
+            g.fill(x + 1, y + 1, x + 17, y + 17, 0xA0404040);
+    }
+
+    @Override
+    protected void renderLabels(GuiGraphics g, int mx, int my) {
+        g.drawString(font, title, 6, 4, 0xFF2B2B2B, false);
+        // info line
+        g.drawString(font, infoLine(), 6, INFO_Y, 0xFF2B2B2B, false);
+        // hints next to subgrade
+        Component hint = subgradeHint();
+        if (hint != null)
+            g.drawString(font, hint, COL_B, row(5) + 3, 0xFF8A4B00, false);
+        // mix title + sum
+        int sum = 0;
+        for (int w : settings.activeWeights()) sum += w;
+        int x = 176, y = INV_Y + 46;
+        boolean any = false;
+        for (int i = 0; i < PlannerSettings.SLOTS; i++) any |= settings.hasMaterial(i);
+        if (!any) {
+            for (FormattedCharSequence line : font.split(tr("gui.no_material"), 148)) {
+                g.drawString(font, line, x, y, 0xFF5A5A5A, false);
+                y += 10;
+            }
+        } else {
+            g.drawString(font, sum == 100 ? tr("gui.sum", sum) : tr("gui.sum_normalised", sum), x, y,
+                    sum == 100 ? 0xFF2B2B2B : 0xFF8A4B00, false);
+        }
+        g.drawString(font, tr("gui.mix"), 176, INV_Y + 76, 0xFF5A5A5A, false);
+    }
+
+    private Component infoLine() {
+        if (result == null)
+            return tr("gui.reason.no_track");
+        var plan = result.plan();
+        return tr("gui.info", fmt(plan.length()), (plan.heightDifference() >= 0 ? "+" : "") + fmt(plan.heightDifference()),
+                Math.round(plan.slopePercent()), result.blocks().size() - result.copycatLayers(), result.copycatLayers());
+    }
+
+    private Component subgradeHint() {
+        if (!settings.geometry().subgrade())
+            return null;
+        if (settings.subgradeMaterial() == Blocks.AIR)
+            return tr("gui.subgrade.empty_slot");
+        if (result != null && result.plan().ungroundedColumns() > 0)
+            return tr("gui.subgrade.ungrounded", result.plan().ungroundedColumns());
+        return null;
+    }
+
+    private static String fmt(double v) {
+        return String.format(Locale.ROOT, "%.1f", v);
+    }
+
+    @Override
+    public void render(GuiGraphics g, int mx, int my, float partial) {
+        super.render(g, mx, my, partial);
+        int ghost = ghostSlotAt(mx, my);
+        if (ghost >= 0) {
+            List<Component> tip = new ArrayList<>();
+            Block b = ghostBlock(ghost);
+            tip.add(ghost == SUBGRADE_SLOT ? tr("gui.subgrade_slot") : tr("gui.mix_slot", ghost + 1));
+            if (b != Blocks.AIR) {
+                tip.add(b.getName().copy().withStyle(ChatFormatting.GRAY));
+                if (minecraft != null && BedBuilder.materialState(minecraft.level, b) == null)
+                    tip.add(tr("gui.invalid_material").withStyle(ChatFormatting.RED));
+            }
+            tip.add(tr("gui.slot_help").withStyle(ChatFormatting.DARK_GRAY));
+            g.renderComponentTooltip(font, tip, mx, my);
+        } else if (result != null && mx >= leftPos + 6 && mx < leftPos + WIDTH && my >= topPos + INFO_Y - 1 && my < topPos + INFO_Y + 9) {
+            g.renderComponentTooltip(font, demandTooltip(), mx, my);
+        } else if (inPreview(mx, my) && !toggleAt(mx, my, 0) && !toggleAt(mx, my, 1) && dragButton < 0) {
+            // no tooltip, keeps the view clear
+        } else {
+            renderTooltip(g, mx, my);
+        }
+    }
+
+    private List<Component> demandTooltip() {
+        List<Component> tip = new ArrayList<>();
+        tip.add(tr("gui.demand"));
+        for (int i = 0; i < PlannerSettings.SLOTS; i++)
+            if (result.materialCounts()[i] > 0)
+                tip.add(Component.literal(result.materialCounts()[i] + " × ").append(settings.materials().get(i).getName())
+                        .withStyle(ChatFormatting.GRAY));
+        if (result.subgradeCount() > 0)
+            tip.add(Component.literal(result.subgradeCount() + " × ").append(settings.subgradeMaterial().getName())
+                    .append(tr("gui.demand.subgrade")).withStyle(ChatFormatting.GRAY));
+        tip.add(tr("gui.demand.layers", result.copycatLayers()).withStyle(ChatFormatting.GRAY));
+        tip.add(tr("gui.demand.blocks", result.copycatBlocks()).withStyle(ChatFormatting.GRAY));
+        long blocked = result.plan().blockedCount();
+        if (blocked > 0)
+            tip.add(tr("gui.demand.blocked", blocked).withStyle(ChatFormatting.RED));
+        return tip;
+    }
+}

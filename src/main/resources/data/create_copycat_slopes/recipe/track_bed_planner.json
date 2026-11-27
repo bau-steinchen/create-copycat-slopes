@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    { "item": "create:empty_schematic" },
+    { "item": "create:track" },
+    { "item": "copycats:copycat_layer" }
+  ],
+  "result": {
+    "id": "create_copycat_slopes:track_bed_planner",
+    "count": 1
+  }
+}
