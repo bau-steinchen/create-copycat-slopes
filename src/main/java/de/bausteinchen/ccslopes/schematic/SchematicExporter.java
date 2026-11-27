@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
-import java.util.Optional;
 
 import org.slf4j.Logger;
 
@@ -37,35 +36,63 @@ public final class SchematicExporter {
 
     private SchematicExporter() {}
 
-    public static void generate(ServerPlayer player, TrackTarget target, PlannerSettings rawSettings, String rawName) {
-        Level level = player.level();
+    /** Export failure with a message for the player. */
+    public static final class ExportException extends Exception {
+        public final Component message;
+        ExportException(Component message) {
+            super(message.getString());
+            this.message = message;
+        }
+    }
+
+    /** A written schematic file plus its deployed item. */
+    public record Export(ItemStack item, String file, SchematicWriter.Written written, BedBuilder.Result result) {}
+
+    public static void generate(ServerPlayer player, TrackTarget target, PlannerSettings settings, String name) {
         int reach = CCSConfig.maxReach();
         if (player.blockPosition().distSqr(target.pos()) > (double) reach * reach) {
             fail(player, Component.translatable("create_copycat_slopes.message.too_far", reach));
             return;
         }
-        PlannerSettings settings = rawSettings.clamped(CCSConfig.maxBedWidth());
-        Optional<BedBuilder.Result> built = BedBuilder.build(level, target, settings);
-        if (built.isEmpty()) {
-            fail(player, Component.translatable("create_copycat_slopes.message.no_track"));
-            return;
-        }
-        BedBuilder.Result result = built.get();
-        if (result.blocks().isEmpty()) {
-            fail(player, Component.translatable("create_copycat_slopes.message.empty"));
-            return;
-        }
-        if (result.blocks().size() > CCSConfig.maxBlocks()) {
-            fail(player, Component.translatable("create_copycat_slopes.message.too_big", result.blocks().size(), CCSConfig.maxBlocks()));
+        Export export;
+        try {
+            export = export(player.level(), player.getGameProfile().getName(), target, settings, name);
+        } catch (ExportException e) {
+            fail(player, e.message);
             return;
         }
 
-        String owner = player.getGameProfile().getName();
+        // The client keeps its own copy in schematics/ (needed for Create's in-world schematic preview and printing).
+        byte[] bytes = export.written().gzipped();
+        if (bytes.length <= MAX_SYNC_BYTES)
+            PacketDistributor.sendToPlayer(player, new CCSNetwork.SchematicFile(export.file(), bytes));
+
+        if (!player.getInventory().add(export.item()))
+            player.drop(export.item(), false);
+        player.closeContainer();
+        BedBuilder.Result result = export.result();
+        player.displayClientMessage(Component.translatable("create_copycat_slopes.message.created", export.file(),
+                result.blocks().size(), result.copycatLayers(), result.copycatBlocks()).withStyle(ChatFormatting.GREEN), false);
+    }
+
+    /**
+     * Recomputes the bed, writes {@code schematics/uploaded/<owner>/<name>.nbt} and returns a schematic item that is
+     * already deployed with its anchor at the lower corner of the bed.
+     */
+    public static Export export(Level level, String owner, TrackTarget target, PlannerSettings rawSettings, String rawName)
+            throws ExportException {
+        PlannerSettings settings = rawSettings.clamped(CCSConfig.maxBedWidth());
+        BedBuilder.Result result = BedBuilder.build(level, target, settings)
+                .orElseThrow(() -> new ExportException(Component.translatable("create_copycat_slopes.message.no_track")));
+        if (result.blocks().isEmpty())
+            throw new ExportException(Component.translatable("create_copycat_slopes.message.empty"));
+        if (result.blocks().size() > CCSConfig.maxBlocks())
+            throw new ExportException(Component.translatable("create_copycat_slopes.message.too_big",
+                    result.blocks().size(), CCSConfig.maxBlocks()));
+
         Path dir = CreatePaths.UPLOADED_SCHEMATICS_DIR.resolve(owner).normalize();
-        if (!dir.startsWith(CreatePaths.UPLOADED_SCHEMATICS_DIR)) {
-            fail(player, Component.translatable("create_copycat_slopes.message.io_error"));
-            return;
-        }
+        if (!dir.startsWith(CreatePaths.UPLOADED_SCHEMATICS_DIR))
+            throw new ExportException(Component.translatable("create_copycat_slopes.message.io_error"));
 
         SchematicWriter.Written written;
         String file;
@@ -79,13 +106,8 @@ public final class SchematicExporter {
             Files.write(dir.resolve(file), written.gzipped());
         } catch (IOException e) {
             LOGGER.error("Could not write schematic for {}", owner, e);
-            fail(player, Component.translatable("create_copycat_slopes.message.io_error"));
-            return;
+            throw new ExportException(Component.translatable("create_copycat_slopes.message.io_error"));
         }
-
-        // The client keeps its own copy in schematics/ (needed for Create's in-world schematic preview and printing).
-        if (written.gzipped().length <= MAX_SYNC_BYTES)
-            PacketDistributor.sendToPlayer(player, new CCSNetwork.SchematicFile(file, written.gzipped()));
 
         ItemStack schematic = SchematicItem.create(level, file, owner);
         schematic.set(AllDataComponents.SCHEMATIC_DEPLOYED, true);
@@ -93,12 +115,7 @@ public final class SchematicExporter {
         schematic.set(AllDataComponents.SCHEMATIC_ROTATION, Rotation.NONE);
         schematic.set(AllDataComponents.SCHEMATIC_MIRROR, Mirror.NONE);
         schematic.set(AllDataComponents.SCHEMATIC_BOUNDS, written.size());
-        if (!player.getInventory().add(schematic))
-            player.drop(schematic, false);
-
-        player.closeContainer();
-        player.displayClientMessage(Component.translatable("create_copycat_slopes.message.created", file,
-                result.blocks().size(), result.copycatLayers(), result.copycatBlocks()).withStyle(ChatFormatting.GREEN), false);
+        return new Export(schematic, file, written, result);
     }
 
     private static void fail(ServerPlayer player, Component message) {

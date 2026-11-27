@@ -7,6 +7,7 @@ import java.util.List;
 import com.simibubi.create.AllBlocks;
 import com.simibubi.create.AllDataComponents;
 import com.simibubi.create.AllItems;
+import com.simibubi.create.content.schematics.SchematicItem;
 import com.simibubi.create.content.schematics.SchematicProcessor;
 import com.simibubi.create.content.trains.track.BezierConnection;
 import com.simibubi.create.content.trains.track.TrackBlock;
@@ -31,7 +32,6 @@ import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -117,18 +117,21 @@ public class CCSGameTests {
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void exporterGivesDeployedSchematic(GameTestHelper h) {
         TrackTarget target = buildCurve(h);
-        ServerPlayer player = h.makeMockServerPlayerInLevel();
-        player.moveTo(Vec3.atCenterOf(target.pos()));
-        player.getInventory().clearContent();
-        SchematicExporter.generate(player, target, settings(Blocks.ANDESITE), "ccs_gametest");
-        ItemStack found = ItemStack.EMPTY;
-        for (ItemStack st : player.getInventory().items)
-            if (AllItems.SCHEMATIC.isIn(st)) found = st;
-        h.assertFalse(found.isEmpty(), "no schematic item");
-        h.assertTrue(Boolean.TRUE.equals(found.get(AllDataComponents.SCHEMATIC_DEPLOYED)), "not deployed");
-        BedBuilder.Result result = BedBuilder.build(h.getLevel(), target, settings(Blocks.ANDESITE)).orElseThrow();
-        int[] b = result.plan().bounds();
-        h.assertValueEqual(found.get(AllDataComponents.SCHEMATIC_ANCHOR), new BlockPos(b[0], b[1], b[2]), "anchor");
+        SchematicExporter.Export export;
+        try {
+            export = SchematicExporter.export(h.getLevel(), "ccs-gametest", target, settings(Blocks.ANDESITE), "ccs_gametest");
+        } catch (SchematicExporter.ExportException e) {
+            throw new AssertionError("export failed: " + e.getMessage());
+        }
+        ItemStack item = export.item();
+        h.assertTrue(AllItems.SCHEMATIC.isIn(item), "not a schematic item");
+        h.assertTrue(Boolean.TRUE.equals(item.get(AllDataComponents.SCHEMATIC_DEPLOYED)), "not deployed");
+        int[] b = export.result().plan().bounds();
+        h.assertValueEqual(item.get(AllDataComponents.SCHEMATIC_ANCHOR), new BlockPos(b[0], b[1], b[2]), "anchor");
+        h.assertValueEqual(item.get(AllDataComponents.SCHEMATIC_BOUNDS), export.written().size(), "bounds");
+        // Create itself must be able to read the file back from the upload folder (as the cannon does)
+        StructureTemplate loaded = SchematicItem.loadSchematic(h.getLevel(), item);
+        h.assertValueEqual(loaded.getSize(), export.written().size(), "size as read by Create");
         h.succeed();
     }
 
