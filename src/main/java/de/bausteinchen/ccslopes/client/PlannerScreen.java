@@ -58,6 +58,8 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
     private CycleButton<Boolean> fillGapButton;
     private Button generateButton;
     private final IntSlider[] weightSliders = new IntSlider[PlannerSettings.SLOTS];
+    private final EditBox[] weightBoxes = new EditBox[PlannerSettings.SLOTS];
+    private boolean syncingBoxes;
 
     public PlannerScreen(PlannerMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -121,8 +123,21 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
 
         for (int i = 0; i < PlannerSettings.SLOTS; i++) {
             final int slot = i;
-            weightSliders[i] = addRenderableWidget(new IntSlider(l + mixColumnX(i) + 2, t + MIX_Y + 22, 50, 12, 0, 100, 5,
-                    settings.weights().get(i), v -> Component.literal(v + " %"), v -> setWeight(slot, v)));
+            weightSliders[i] = addRenderableWidget(new IntSlider(l + mixColumnX(i) + 1, t + MIX_Y + 22, 27, 12, 0, 100, 5,
+                    settings.weights().get(i), v -> Component.empty(), v -> setWeight(slot, v)));
+            weightSliders[i].setTooltip(Tooltip.create(tr("gui.weight.tooltip")));
+            EditBox box = new EditBox(font, l + mixColumnX(i) + 30, t + MIX_Y + 22, 23, 12, tr("gui.weight"));
+            box.setMaxLength(3);
+            box.setFilter(text -> text.chars().allMatch(Character::isDigit));
+            box.setValue(String.valueOf(settings.weights().get(i)));
+            box.setResponder(text -> {
+                if (syncingBoxes || text.isEmpty()) return;
+                int v = Math.min(100, Integer.parseInt(text));
+                weightSliders[slot].set(v);
+                setWeight(slot, v);
+            });
+            box.setTooltip(Tooltip.create(tr("gui.weight.tooltip")));
+            weightBoxes[i] = addRenderableWidget(box);
         }
 
         addRenderableWidget(Button.builder(tr("gui.reroll"), b -> reroll())
@@ -159,6 +174,7 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
         for (int i = 0; i < PlannerSettings.SLOTS; i++) {
             weightSliders[i].active = settings.hasMaterial(i);
             weightSliders[i].set(settings.weights().get(i));
+            syncBox(i);
         }
         if (generateButton != null) {
             int max = CCSConfig.maxBlocks();
@@ -206,7 +222,24 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
         List<Integer> w = new ArrayList<>(settings.weights());
         w.set(slot, v);
         settings = settings.withMaterials(settings.materials(), w);
+        syncBox(slot);
         dirty();
+    }
+
+    /** Puts the stored weight into the text field, unless the player is typing in it. */
+    private void syncBox(int slot) {
+        EditBox box = weightBoxes[slot];
+        if (box == null)
+            return;
+        box.setEditable(settings.hasMaterial(slot));
+        String value = String.valueOf(settings.weights().get(slot));
+        if (box.isFocused() && !box.getValue().isEmpty() && Integer.parseInt(box.getValue()) == settings.weights().get(slot))
+            return;
+        if (!box.getValue().equals(value)) {
+            syncingBoxes = true;
+            box.setValue(value);
+            syncingBoxes = false;
+        }
     }
 
     private void setMaterial(int slot, Block block) {
@@ -387,6 +420,9 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
     public boolean keyPressed(int key, int scan, int mods) {
         if (nameBox.isFocused() && key != GLFW.GLFW_KEY_ESCAPE)
             return nameBox.keyPressed(key, scan, mods) || nameBox.canConsumeInput();
+        for (EditBox box : weightBoxes)
+            if (box != null && box.isFocused() && key != GLFW.GLFW_KEY_ESCAPE)
+                return box.keyPressed(key, scan, mods) || box.canConsumeInput();
         return super.keyPressed(key, scan, mods);
     }
 
@@ -463,22 +499,28 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
         Component hint = subgradeHint();
         if (hint != null)
             g.drawString(font, hint, COL_B, row(5) + 3, 0xFF8A4B00, false);
-        // mix title + sum
+        // right column below the buttons: sum / hint, wrapped so it always stays inside the window
         int sum = 0;
         for (int w : settings.activeWeights()) sum += w;
-        int x = 176, y = INV_Y + 46;
         boolean any = false;
         for (int i = 0; i < PlannerSettings.SLOTS; i++) any |= settings.hasMaterial(i);
-        if (!any) {
-            for (FormattedCharSequence line : font.split(tr("gui.no_material"), 148)) {
-                g.drawString(font, line, x, y, 0xFF5A5A5A, false);
-                y += 10;
-            }
-        } else {
-            g.drawString(font, sum == 100 ? tr("gui.sum", sum) : tr("gui.sum_normalised", sum), x, y,
-                    sum == 100 ? 0xFF2B2B2B : 0xFF8A4B00, false);
+        int x = 176, y = INV_Y + 44, maxY = imageHeight - 2;
+        if (!any)
+            y = drawWrapped(g, tr("gui.no_material"), x, y, maxY, 0xFF5A5A5A);
+        else
+            y = drawWrapped(g, sum == 100 ? tr("gui.sum", sum) : tr("gui.sum_normalised", sum), x, y, maxY,
+                    sum == 100 ? 0xFF2B2B2B : 0xFF8A4B00);
+        drawWrapped(g, tr("gui.mix"), x, y, maxY, 0xFF5A5A5A);
+    }
+
+    /** Draws text wrapped to the right column, never below maxY. Returns the next free y. */
+    private int drawWrapped(GuiGraphics g, Component text, int x, int y, int maxY, int colour) {
+        for (FormattedCharSequence line : font.split(text, WIDTH - x - 6)) {
+            if (y + 9 > maxY) break;
+            g.drawString(font, line, x, y, colour, false);
+            y += 9;
         }
-        g.drawString(font, tr("gui.mix"), 176, INV_Y + 76, 0xFF5A5A5A, false);
+        return y;
     }
 
     private Component infoLine() {

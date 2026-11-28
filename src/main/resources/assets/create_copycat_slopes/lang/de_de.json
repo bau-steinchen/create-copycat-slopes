@@ -39,10 +39,10 @@
   "create_copycat_slopes.gui.reason.too_big": "Zu groß: %s von höchstens %s Blöcken",
   "create_copycat_slopes.gui.show_track": "Gleis",
   "create_copycat_slopes.gui.show_context": "Umgebung",
-  "create_copycat_slopes.gui.no_material": "Kein Material gesetzt: die Copycats bleiben leer.",
+  "create_copycat_slopes.gui.no_material": "Kein Material gesetzt: Copycats bleiben leer.",
   "create_copycat_slopes.gui.sum": "Summe %s %%",
   "create_copycat_slopes.gui.sum_normalised": "Summe %s %%, wird normiert",
-  "create_copycat_slopes.gui.mix": "Materialmix: Block anklicken oder aus JEI ziehen",
+  "create_copycat_slopes.gui.mix": "Material: Block anklicken oder aus JEI ziehen",
   "create_copycat_slopes.gui.info": "Länge %s · Höhe %s · Steigung %s %% · %s Blöcke · %s Layer",
   "create_copycat_slopes.gui.subgrade_slot": "Unterbau-Material",
   "create_copycat_slopes.gui.mix_slot": "Material %s",
@@ -62,5 +62,7 @@
   "create_copycat_slopes.message.connection": "Verbindung %s von %s gewählt",
   "create_copycat_slopes.message.cleared": "Vorschau entfernt",
   "create_copycat_slopes.gui.reroll": "Neu würfeln",
-  "create_copycat_slopes.gui.reroll.tooltip": "Materialien neu zufällig verteilen. Die Anteile bleiben exakt, Vorschau und Schematic bleiben gleich."
+  "create_copycat_slopes.gui.reroll.tooltip": "Materialien neu zufällig verteilen. Die Anteile bleiben exakt, Vorschau und Schematic bleiben gleich.",
+  "create_copycat_slopes.gui.weight": "Anteil in Prozent",
+  "create_copycat_slopes.gui.weight.tooltip": "Anteil in Prozent (0 bis 100). Regler ziehen oder Zahl eintippen."
 }

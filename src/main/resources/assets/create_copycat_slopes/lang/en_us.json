@@ -39,10 +39,10 @@
   "create_copycat_slopes.gui.reason.too_big": "Too big: %s of at most %s blocks",
   "create_copycat_slopes.gui.show_track": "Track",
   "create_copycat_slopes.gui.show_context": "Context",
-  "create_copycat_slopes.gui.no_material": "No material set: the copycats stay empty.",
+  "create_copycat_slopes.gui.no_material": "No material set: copycats stay empty.",
   "create_copycat_slopes.gui.sum": "Sum %s %%",
   "create_copycat_slopes.gui.sum_normalised": "Sum %s %%, will be normalised",
-  "create_copycat_slopes.gui.mix": "Material mix: click a block or drag from JEI",
+  "create_copycat_slopes.gui.mix": "Material: click a block or drag from JEI",
   "create_copycat_slopes.gui.info": "Length %s · Height %s · Grade %s %% · %s blocks · %s layers",
   "create_copycat_slopes.gui.subgrade_slot": "Subgrade material",
   "create_copycat_slopes.gui.mix_slot": "Material %s",
@@ -62,5 +62,7 @@
   "create_copycat_slopes.message.connection": "Selected connection %s of %s",
   "create_copycat_slopes.message.cleared": "Preview cleared",
   "create_copycat_slopes.gui.reroll": "Reroll",
-  "create_copycat_slopes.gui.reroll.tooltip": "Scatter the materials randomly again. Shares stay exact, preview and schematic stay identical."
+  "create_copycat_slopes.gui.reroll.tooltip": "Scatter the materials randomly again. Shares stay exact, preview and schematic stay identical.",
+  "create_copycat_slopes.gui.weight": "Share in percent",
+  "create_copycat_slopes.gui.weight.tooltip": "Share in percent (0 to 100). Drag the slider or type a number."
 }
