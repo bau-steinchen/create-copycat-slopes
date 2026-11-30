@@ -135,6 +135,38 @@ public class CCSGameTests {
         h.succeed();
     }
 
+    /** Full cells are real gravel, only the lowest block over air is a copycat, and nothing falls after placing. */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void gravelUsesRealBlocksAndStays(GameTestHelper h) {
+        TrackTarget target = buildCurve(h);
+        PlannerSettings base = settings(Blocks.GRAVEL);
+        PlannerSettings.Geometry g = base.geometry();
+        PlannerSettings s = base.withGeometry(new PlannerSettings.Geometry(g.bedWidth(), g.bedOffset(), g.parallel(),
+                g.spacing(), g.parallelCount(), g.side(), g.fillGap(), 3, g.clearancePx(), g.subgrade(), g.subgradeDepth()));
+        BedBuilder.Result result = BedBuilder.build(h.getLevel(), target, s).orElseThrow();
+        java.util.Map<BlockPos, BedBuilder.Placed> byPos = new java.util.HashMap<>();
+        result.blocks().forEach(p -> byPos.put(p.pos(), p));
+        int real = 0, carriers = 0;
+        for (BedBuilder.Placed p : result.blocks()) {
+            if (!p.cell().isFull()) continue;
+            if (p.isCopycat()) {
+                carriers++;
+                h.assertFalse(byPos.containsKey(p.pos().below()), "copycat block although supported at " + p.pos());
+                h.assertTrue(h.getLevel().getBlockState(p.pos().below()).isAir(), "copycat block on ground at " + p.pos());
+            } else {
+                real++;
+                h.assertTrue(p.state().is(Blocks.GRAVEL), "expected gravel at " + p.pos());
+            }
+        }
+        h.assertTrue(real > 0 && carriers > 0, "real " + real + " carriers " + carriers);
+        roundTrip(h, result);
+        h.runAfterDelay(60, () -> {
+            for (BedBuilder.Placed p : result.blocks())
+                h.assertValueEqual(h.getLevel().getBlockState(p.pos()), p.state(), "after 60 ticks at " + p.pos());
+            h.succeed();
+        });
+    }
+
     /** Writes, reloads and places the schematic like Create's printer, then compares block by block. */
     private static void roundTrip(GameTestHelper h, BedBuilder.Result result) {
         ServerLevel level = h.getLevel();

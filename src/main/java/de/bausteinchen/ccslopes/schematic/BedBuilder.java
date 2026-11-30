@@ -1,8 +1,10 @@
 package de.bausteinchen.ccslopes.schematic;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -91,6 +93,11 @@ public final class BedBuilder {
         Block layerBlock = BuiltInRegistries.BLOCK.get(COPYCAT_LAYER);
         Block copycatBlock = BuiltInRegistries.BLOCK.get(COPYCAT_BLOCK);
 
+        Set<BlockPos> planned = new HashSet<>();
+        for (BedCell c : cells)
+            if (c.role() != BedCell.Role.SUBGRADE || subgrade != null)
+                planned.add(new BlockPos(c.x(), c.y(), c.z()));
+
         List<Placed> out = new ArrayList<>(cells.size());
         int[] counts = new int[PlannerSettings.SLOTS];
         int subCount = 0, layers = 0, ccBlocks = 0;
@@ -102,13 +109,13 @@ public final class BedBuilder {
             if (c.role() == BedCell.Role.SUBGRADE) {
                 if (subgrade == null) continue;
                 material = subgrade;
-                mustCopycat = !c.grounded() && isFalling(material);
+                mustCopycat = wouldFall(level, planned, pos, material);
                 subCount++;
             } else {
                 int slot = slotOf[i];
                 material = slot >= 0 ? mix[slot] : null;
                 if (slot >= 0) counts[slot]++;
-                mustCopycat = material == null || isFalling(material);
+                mustCopycat = material == null || wouldFall(level, planned, pos, material);
             }
 
             if (!c.isFull()) {
@@ -130,8 +137,15 @@ public final class BedBuilder {
         return new Result(plan, out, counts, subCount, layers, ccBlocks);
     }
 
-    private static boolean isFalling(BlockState s) {
-        return s.getBlock() instanceof FallingBlock;
+    /**
+     * Full cells are real blocks. Only gravel, sand etc. with nothing below (neither bed nor world) would drop out
+     * of the bed, so that single lowest block becomes a copycat block and carries the real blocks above it.
+     */
+    private static boolean wouldFall(Level level, Set<BlockPos> planned, BlockPos pos, BlockState material) {
+        if (!(material.getBlock() instanceof FallingBlock))
+            return false;
+        BlockPos below = pos.below();
+        return !planned.contains(below) && FallingBlock.isFree(level.getBlockState(below));
     }
 
     /** The block state a copycat would take for this block, or null if copycats refuse it. */
