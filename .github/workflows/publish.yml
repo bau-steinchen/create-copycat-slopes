@@ -1,0 +1,84 @@
+name: Publish
+
+# Builds the jar for a release tag, attaches it to the GitHub release and
+# uploads it to CurseForge. Called by release-please.yml after a release PR is
+# merged; can also be started by hand (Actions > Publish > Run workflow) to
+# re-publish an existing tag.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag, e.g. v0.0.3"
+        type: string
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build
+        run: ./gradlew build --no-daemon
+
+      - name: Read version and release type
+        id: meta
+        run: |
+          version=$(grep -E '^mod_version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          type=$(grep -E '^release_type=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          case "$type" in alpha|beta|release) ;; *) echo "release_type must be alpha, beta or release, got '$type'"; exit 1;; esac
+          if [ "v$version" != "$TAG" ]; then echo "Tag $TAG does not match mod_version $version"; exit 1; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "type=$type" >> "$GITHUB_OUTPUT"
+          gh release view "$TAG" --json body -q .body > release-notes.md
+          echo "Release notes:"; cat release-notes.md
+
+      - name: Attach jar to GitHub release
+        run: |
+          jar=$(ls build/libs/*.jar | grep -vE -- '-(sources|javadoc|dev)\.jar$' | head -n1)
+          gh release upload "$TAG" "$jar" --clobber
+          if [ "${{ steps.meta.outputs.type }}" != "release" ]; then
+            gh release edit "$TAG" --prerelease
+          fi
+
+      - name: Upload to CurseForge
+        uses: Kira-NT/mc-publish@v3.3.2
+        with:
+          curseforge-id: ${{ vars.CURSEFORGE_PROJECT_ID || secrets.CURSEFORGE_PROJECT_ID }}
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: |
+            build/libs/!(*-@(dev|sources|javadoc)).jar
+          name: Create Copycat Slopes ${{ steps.meta.outputs.version }}
+          version: ${{ steps.meta.outputs.version }}
+          version-type: ${{ steps.meta.outputs.type }}
+          changelog-file: release-notes.md
+          loaders: |
+            neoforge
+          game-versions: |
+            1.21.1
+          java: |
+            21
+          dependencies: |
+            create(required){curseforge:create}
+            copycats(required){curseforge:copycats}
+            jei(optional){curseforge:jei}

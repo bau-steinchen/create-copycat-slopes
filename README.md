@@ -32,3 +32,7 @@ with a stored seed ("Reroll" picks a new one), so the cannon builds exactly what
 ```
 
 Dependencies: Create 6.0.8+, Copycats+ 3.x (required), JEI (optional).
+
+## Releases
+
+Versioning, changelog and CurseForge upload are automated, see [RELEASING.md](RELEASING.md).
