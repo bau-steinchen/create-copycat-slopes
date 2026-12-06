@@ -1,0 +1,40 @@
+name: Announce on Discord
+
+# Posts the newest GitHub release to Discord, but only once its file is
+# approved and downloadable on CurseForge (the CurseForge API only lists
+# available files). Each release is announced once: afterwards a hidden marker
+# is added to the GitHub release notes.
+#
+# The schedule is only a watcher during review: publish.yml switches this
+# workflow on after an upload, and it switches itself off again as soon as the
+# release is announced (or after 14 days, or if a secret is missing). While it
+# is off, the schedule does not run at all.
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # hidden marker in the release notes
+  actions: write    # switch this workflow's schedule on/off
+
+concurrency:
+  group: discord-announce
+  cancel-in-progress: false
+
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: Announce if approved on CurseForge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          CF_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
+          CF_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID || secrets.CURSEFORGE_PROJECT_ID }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: python3 .github/scripts/announce.py
