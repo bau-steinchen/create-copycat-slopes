@@ -1,62 +1,66 @@
-# Release-Prozess
+# Release process
 
-Releases laufen automatisch über [release-please](https://github.com/googleapis/release-please)
-und GitHub Actions. Die Release Notes und `CHANGELOG.md` entstehen aus den Commit-Nachrichten.
+Releases are automated with [release-please](https://github.com/googleapis/release-please) and GitHub Actions.
+Release notes and `CHANGELOG.md` are generated from the commit messages.
 
-## Einmalige Einrichtung
+The project language is English: commit messages, PR titles, release notes and announcements are written in English.
 
-1. **CurseForge-Token**: auf CurseForge unter *Account → API Tokens* einen Token erstellen und im Repo unter
-   *Settings → Secrets and variables → Actions → Secrets* als `CURSEFORGE_TOKEN` speichern.
-2. **CurseForge-Projekt-ID**: die Zahl aus *About Project* auf der CurseForge-Projektseite unter
-   *Settings → Secrets and variables → Actions → Variables* als `CURSEFORGE_PROJECT_ID` speichern
-   (ein Secret mit diesem Namen geht auch).
-3. **Actions dürfen PRs öffnen**: unter *Settings → Actions → General → Workflow permissions*
-   „Read and write permissions“ und „Allow GitHub Actions to create and approve pull requests“ anhaken.
-   Sonst kann release-please den Release-PR nicht anlegen.
+## One-time setup
 
-## Commit-Nachrichten (Conventional Commits)
+1. **CurseForge upload token**: create one on CurseForge under *Account → API Tokens* and store it in the repository under
+   *Settings → Secrets and variables → Actions → Secrets* as `CURSEFORGE_TOKEN`.
+2. **CurseForge project ID**: the number from *About Project* on the CurseForge project page, stored under
+   *Settings → Secrets and variables → Actions → Variables* as `CURSEFORGE_PROJECT_ID` (a secret with that name works too).
+3. **Let Actions open PRs**: under *Settings → Actions → General → Workflow permissions* enable
+   "Read and write permissions" and "Allow GitHub Actions to create and approve pull requests".
+   Otherwise release-please cannot open the release PR.
 
-Nur diese Präfixe landen in den Release Notes und bestimmen die nächste Version:
+## Commit messages (Conventional Commits)
 
-| Präfix | Bedeutung | Version (solange < 1.0) |
+Only these prefixes end up in the release notes and decide the next version:
+
+| Prefix | Meaning | Version (while < 1.0) |
 |---|---|---|
-| `feat: …` | neue Funktion | 0.0.3 → 0.0.4 |
-| `fix: …` | Fehlerbehebung | 0.0.3 → 0.0.4 |
-| `feat!: …` oder `BREAKING CHANGE:` im Text | inkompatible Änderung | 0.0.3 → 0.1.0 |
-| `docs:`, `chore:`, `ci:`, `refactor:`, `test:`, `build:` | erscheint nicht in den Notes | keine |
+| `feat: …` | new feature | 0.0.3 → 0.0.4 |
+| `fix: …` | bug fix | 0.0.3 → 0.0.4 |
+| `feat!: …` or `BREAKING CHANGE:` in the body | incompatible change | 0.0.3 → 0.1.0 |
+| `docs:`, `chore:`, `ci:`, `refactor:`, `test:`, `build:` | not shown in the notes | none |
 
-Beim Mergen eines PRs per **Squash** wird der PR-Titel zur Commit-Nachricht, also den PR-Titel im selben Format
-schreiben, z. B. `feat: Gleisbett-Planer für Schienensteigungen`.
+When a PR is merged with **squash**, the PR title becomes the commit message, so write the PR title in the same format,
+e.g. `feat: add track bed planner for track slopes`.
 
-## Discord-Ankündigung (optional)
+## Discord announcement
 
-`announce.yml` postet ein neues Release in Discord, aber erst, wenn die Datei auf CurseForge freigegeben und
-herunterladbar ist. Ein neuer Upload schaltet den Watcher ein: er prüft sofort und dann alle 30 Minuten. Sobald die
-Ankündigung raus ist, schaltet er sich selbst wieder ab (spätestens nach 14 Tagen oder wenn ein Secret fehlt).
-Zwischen zwei Releases läuft also nichts. Jedes Release wird nur einmal angekündigt (danach steht ein unsichtbarer
-Marker in den GitHub Release Notes).
+`announce.yml` posts a new release to Discord, but only once its file is approved and downloadable on CurseForge.
+A new upload switches the watcher on: it checks right away and then every 30 minutes. Once the announcement is posted
+it switches itself off again (at the latest after 14 days, or if a secret is missing), so nothing runs between
+releases. Each release is announced only once (a hidden marker is added to the GitHub release notes afterwards).
 
-Benötigte Secrets:
-- `DISCORD_WEBHOOK_URL`: Discord → Kanal bearbeiten → Integrationen → Webhooks → Neuer Webhook → URL kopieren.
-- `CURSEFORGE_API_KEY`: kostenloser Key für die CurseForge Core API von https://console.curseforge.com
-  (nicht der Upload-Token).
+The message contains the project name and logo, "**<name> <version> (Beta)** is out!", the release notes and links to
+CurseForge and GitHub. To change the notes, edit the GitHub release before CurseForge approves the file.
 
-Fehlt eins davon, überspringt der Workflow die Ankündigung einfach. Manuell starten: *Actions → Announce on Discord → Run workflow*.
+Required secrets:
+- `DISCORD_WEBHOOK_URL`: Discord → Edit Channel → Integrations → Webhooks → New Webhook → Copy URL.
+- `CURSEFORGE_API_KEY`: free key for the CurseForge Core API from https://console.curseforge.com
+  (not the upload token).
 
-## Ein Release auslösen
+Run it by hand: *Actions → Announce on Discord → Run workflow*.
 
-1. Änderungen landen auf `master`. release-please öffnet bzw. aktualisiert dann einen PR
-   **„chore(master): release 0.0.x“** mit neuer Version in `gradle.properties` und dem neuen Abschnitt in `CHANGELOG.md`.
-2. Wenn du veröffentlichen willst: diesen Release-PR mergen. Das ist der einzige manuelle Schritt.
-3. Danach passiert automatisch:
-   - Tag `v0.0.x` und GitHub Release mit den Release Notes,
-   - `./gradlew build`, die JAR wird an das GitHub Release gehängt,
-   - Upload zu CurseForge mit Changelog, Release-Typ, Game Version 1.21.1, Loader NeoForge, Java 21
-     und den Abhängigkeiten Create (required), Copycats+ (required) und JEI (optional).
+## Making a release
 
-Ein bestehendes Release lässt sich erneut hochladen über *Actions → Publish → Run workflow* mit dem Tag, z. B. `v0.0.3`.
+1. Changes land on `master`. release-please then opens or updates a PR **"chore(master): release 0.0.x"** with the new
+   version in `gradle.properties` and the new section in `CHANGELOG.md`.
+2. When you want to publish: merge that release PR. This is the only manual step.
+3. Then, automatically:
+   - tag `v0.0.x` and a GitHub release with the release notes,
+   - `./gradlew build`, the jar is attached to the GitHub release,
+   - upload to CurseForge with changelog, release type, game version 1.21.1, NeoForge, Java 21
+     and the dependencies Create (required), Copycats+ (required) and JEI (optional),
+   - the Discord watcher starts.
 
-## Beta oder Release
+An existing release can be uploaded again via *Actions → Publish → Run workflow* with its tag, e.g. `v0.0.3`.
+
+## Beta or release
 
 In `gradle.properties`:
 
@@ -64,5 +68,5 @@ In `gradle.properties`:
 release_type=beta
 ```
 
-Erlaubt sind `alpha`, `beta` und `release`. Bei `alpha`/`beta` wird die Datei auf CurseForge als Beta markiert und das
-GitHub Release als *Pre-release*. Für die erste stabile Version einfach auf `release` umstellen.
+Allowed values are `alpha`, `beta` and `release`. With `alpha`/`beta` the file is marked as beta on CurseForge and the
+GitHub release as a *pre-release*. Switch to `release` for the first stable version.
