@@ -51,8 +51,3 @@ release_type=beta
 
 Erlaubt sind `alpha`, `beta` und `release`. Bei `alpha`/`beta` wird die Datei auf CurseForge als Beta markiert und das
 GitHub Release als *Pre-release*. Für die erste stabile Version einfach auf `release` umstellen.
-
-## Erste Version 0.0.3
-
-`release-please-config.json` enthält `"release-as": "0.0.3"`, damit der erste Release-PR genau 0.0.3 heißt.
-**Nach dem ersten Release diese Zeile entfernen**, sonst bleibt release-please auf 0.0.3 stehen.
