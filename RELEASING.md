@@ -31,8 +31,10 @@ schreiben, z. B. `feat: Gleisbett-Planer für Schienensteigungen`.
 ## Discord-Ankündigung (optional)
 
 `announce.yml` postet ein neues Release in Discord, aber erst, wenn die Datei auf CurseForge freigegeben und
-herunterladbar ist. Es prüft direkt nach dem Upload und danach alle 2 Stunden. Jedes Release wird nur einmal
-angekündigt (danach steht ein unsichtbarer Marker in den GitHub Release Notes). Releases älter als 14 Tage werden ignoriert.
+herunterladbar ist. Ein neuer Upload schaltet den Watcher ein: er prüft sofort und dann alle 30 Minuten. Sobald die
+Ankündigung raus ist, schaltet er sich selbst wieder ab (spätestens nach 14 Tagen oder wenn ein Secret fehlt).
+Zwischen zwei Releases läuft also nichts. Jedes Release wird nur einmal angekündigt (danach steht ein unsichtbarer
+Marker in den GitHub Release Notes).
 
 Benötigte Secrets:
 - `DISCORD_WEBHOOK_URL`: Discord → Kanal bearbeiten → Integrationen → Webhooks → Neuer Webhook → URL kopieren.

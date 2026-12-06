@@ -4,14 +4,20 @@ name: Announce on Discord
 # approved and downloadable on CurseForge (the CurseForge API only lists
 # available files). Each release is announced once: afterwards a hidden marker
 # is added to the GitHub release notes.
+#
+# The schedule is only a watcher during review: publish.yml switches this
+# workflow on after an upload, and it switches itself off again as soon as the
+# release is announced (or after 14 days, or if a secret is missing). While it
+# is off, the schedule does not run at all.
 on:
   schedule:
-    - cron: "17 */2 * * *"   # every 2 hours; ~1 Actions minute per run
+    - cron: "*/30 * * * *"
   workflow_call:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: write   # hidden marker in the release notes
+  actions: write    # switch this workflow's schedule on/off
 
 concurrency:
   group: discord-announce

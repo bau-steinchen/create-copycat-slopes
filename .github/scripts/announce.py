@@ -16,6 +16,17 @@ def gh(*args):
     return subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout
 
 
+def watch(on):
+    """Switch the scheduled watcher (this workflow) on or off."""
+    repo = os.environ["REPO"]
+    action = "enable" if on else "disable"
+    try:
+        gh("api", "-X", "PUT", f"repos/{repo}/actions/workflows/announce.yml/{action}")
+        print(f"Watcher {'on' if on else 'off'}.")
+    except subprocess.CalledProcessError as e:
+        print(f"Could not {action} the watcher: {e.stderr.strip()}")
+
+
 def cf_get(path):
     req = urllib.request.Request(
         "https://api.curseforge.com" + path,
@@ -26,26 +37,31 @@ def cf_get(path):
 
 
 def main():
+    watch(check())
+
+
+def check():
+    """Returns True while the watcher should keep running."""
     repo = os.environ["REPO"]
     for name in ("CF_API_KEY", "CF_PROJECT_ID", "DISCORD_WEBHOOK_URL"):
         if not os.environ.get(name):
             print(f"{name} is not set, skipping.")
-            return
+            return False
 
     releases = json.loads(gh("api", f"repos/{repo}/releases?per_page=5"))
     releases = [r for r in releases if not r["draft"]]
     if not releases:
         print("No release yet.")
-        return
+        return False
     rel = releases[0]
     tag, body = rel["tag_name"], rel["body"] or ""
     if MARKER in body:
         print(f"{tag} was already announced.")
-        return
+        return False
     published = datetime.fromisoformat(rel["published_at"].replace("Z", "+00:00"))
     if datetime.now(timezone.utc) - published > MAX_AGE:
         print(f"{tag} is older than {MAX_AGE.days} days, not announcing.")
-        return
+        return False
 
     version = tag.removeprefix("v")
     project = os.environ["CF_PROJECT_ID"]
@@ -55,12 +71,12 @@ def main():
     except urllib.error.HTTPError as e:
         # 403/404 while the project itself is still in moderation.
         print(f"CurseForge API answered {e.code}, trying again later.")
-        return
+        return True
     wanted = f"{ARTIFACT}-{version}.jar"
     file = next((f for f in files if f["fileName"] == wanted and f.get("isAvailable")), None)
     if not file:
         print(f"{wanted} is not approved on CurseForge yet, trying again later.")
-        return
+        return True
 
     site = mod["links"]["websiteUrl"].rstrip("/")
     notes = body.strip() or "Keine Release Notes."
@@ -91,6 +107,7 @@ def main():
     urllib.request.urlopen(req, timeout=30).read()
     gh("api", "-X", "PATCH", f"repos/{repo}/releases/{rel['id']}", "-f", f"body={body.rstrip()}\n\n{MARKER}\n")
     print(f"Announced {tag} on Discord.")
+    return False
 
 
 if __name__ == "__main__":
