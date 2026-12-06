@@ -84,3 +84,10 @@ jobs:
             create(required){curseforge:create}
             copycats(required){curseforge:copycats}
             jei(optional){curseforge:jei}
+
+  # Announce right away if CurseForge approves instantly; otherwise the
+  # schedule in announce.yml picks it up once the file is approved.
+  announce:
+    needs: publish
+    uses: ./.github/workflows/announce.yml
+    secrets: inherit

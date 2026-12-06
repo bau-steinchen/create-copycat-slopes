@@ -28,6 +28,19 @@ Nur diese Präfixe landen in den Release Notes und bestimmen die nächste Versio
 Beim Mergen eines PRs per **Squash** wird der PR-Titel zur Commit-Nachricht, also den PR-Titel im selben Format
 schreiben, z. B. `feat: Gleisbett-Planer für Schienensteigungen`.
 
+## Discord-Ankündigung (optional)
+
+`announce.yml` postet ein neues Release in Discord, aber erst, wenn die Datei auf CurseForge freigegeben und
+herunterladbar ist. Es prüft direkt nach dem Upload und danach alle 2 Stunden. Jedes Release wird nur einmal
+angekündigt (danach steht ein unsichtbarer Marker in den GitHub Release Notes). Releases älter als 14 Tage werden ignoriert.
+
+Benötigte Secrets:
+- `DISCORD_WEBHOOK_URL`: Discord → Kanal bearbeiten → Integrationen → Webhooks → Neuer Webhook → URL kopieren.
+- `CURSEFORGE_API_KEY`: kostenloser Key für die CurseForge Core API von https://console.curseforge.com
+  (nicht der Upload-Token).
+
+Fehlt eins davon, überspringt der Workflow die Ankündigung einfach. Manuell starten: *Actions → Announce on Discord → Run workflow*.
+
 ## Ein Release auslösen
 
 1. Änderungen landen auf `master`. release-please öffnet bzw. aktualisiert dann einen PR
