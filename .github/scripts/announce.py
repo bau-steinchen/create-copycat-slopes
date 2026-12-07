@@ -27,6 +27,25 @@ def watch(on):
         print(f"Could not {action} the watcher: {e.stderr.strip()}")
 
 
+def changelog_section(version):
+    """The CHANGELOG.md section of this version (the repo's English notes), or None."""
+    try:
+        lines = open("CHANGELOG.md", encoding="utf-8").read().splitlines()
+    except OSError:
+        return None
+    out, inside = [], False
+    for line in lines:
+        if line.startswith("## "):
+            if inside:
+                break
+            inside = f"[{version}]" in line or line[3:].strip().startswith(version)
+            continue
+        if inside:
+            out.append(line)
+    text = "\n".join(out).strip()
+    return text or None
+
+
 def cf_get(path):
     req = urllib.request.Request(
         "https://api.curseforge.com" + path,
@@ -79,7 +98,7 @@ def check():
         return True
 
     site = mod["links"]["websiteUrl"].rstrip("/")
-    notes = body.strip() or "No release notes."
+    notes = changelog_section(version) or body.replace(MARKER, "").strip() or "No release notes."
     if len(notes) > 3500:
         notes = notes[:3500] + "\n…"
     beta = " (Beta)" if rel["prerelease"] else ""
