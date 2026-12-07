@@ -79,14 +79,14 @@ def check():
         return True
 
     site = mod["links"]["websiteUrl"].rstrip("/")
-    notes = body.strip() or "Keine Release Notes."
+    notes = body.strip() or "No release notes."
     if len(notes) > 3500:
         notes = notes[:3500] + "\n…"
     beta = " (Beta)" if rel["prerelease"] else ""
     payload = {
         "username": mod["name"],
         "avatar_url": mod.get("logo", {}).get("thumbnailUrl"),
-        "content": f"**{mod['name']} {version}{beta}** ist da!",
+        "content": f"**{mod['name']} {version}{beta}** is out!",
         "embeds": [{
             "title": f"{mod['name']} {version}{beta}",
             "url": f"{site}/files/{file['id']}",
