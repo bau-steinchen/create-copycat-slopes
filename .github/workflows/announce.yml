@@ -30,7 +30,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: .github/scripts
+          sparse-checkout: |
+            .github/scripts
+            CHANGELOG.md
+          sparse-checkout-cone-mode: false
       - name: Announce if approved on CurseForge
         env:
           GH_TOKEN: ${{ github.token }}
