@@ -32,7 +32,7 @@ e.g. `feat: add track bed planner for track slopes`.
 ## Discord announcement
 
 `announce.yml` posts a new release to Discord, but only once its file is approved and downloadable on CurseForge.
-A new upload switches the watcher on: it checks right away and then every 30 minutes. Once the announcement is posted
+A new upload switches the watcher on: it checks right away and then about every 15 minutes (GitHub may skip some scheduled runs). Once the announcement is posted
 it switches itself off again (at the latest after 14 days, or if a secret is missing), so nothing runs between
 releases. Each release is announced only once (a hidden marker is added to the GitHub release notes afterwards).
 
