@@ -43,9 +43,11 @@ import org.lwjgl.glfw.GLFW;
  * Every change recomputes the bed (debounced) and stores the settings on the item.
  */
 public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
-    private static final int SUBGRADE_SLOT = 6;
+    private static final int SUBGRADE_SLOT = PlannerSettings.SLOTS; // ghost slot index right after the mix slots
     private static final int COL_A = 6, COL_B = 168, COL_W = 156, HALF_W = 77;
     private static final int RECOMPUTE_DELAY_TICKS = 3;
+    /** Width of one material column: ghost slot above, slider + number box below (wide enough for "100"). */
+    private static final int MIX_COL_W = 64;
     /** Short delay so tooltips do not pop up while the mouse only passes over a widget. */
     private static final Duration TOOLTIP_DELAY = Duration.ofMillis(400);
 
@@ -123,10 +125,10 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
 
         for (int i = 0; i < PlannerSettings.SLOTS; i++) {
             final int slot = i;
-            weightSliders[i] = addRenderableWidget(new IntSlider(l + mixColumnX(i) + 1, t + MIX_Y + 22, 27, 12, 0, 100, 5,
+            weightSliders[i] = addRenderableWidget(new IntSlider(l + mixColumnX(i) + 1, t + MIX_Y + 22, 30, 12, 0, 100, 5,
                     settings.weights().get(i), v -> Component.empty(), v -> setWeight(slot, v)));
             tip(weightSliders[i], "gui.weight");
-            EditBox box = new EditBox(font, l + mixColumnX(i) + 30, t + MIX_Y + 22, 23, 12, tr("gui.weight"));
+            EditBox box = new EditBox(font, l + mixColumnX(i) + 33, t + MIX_Y + 22, 30, 12, tr("gui.weight"));
             box.setMaxLength(3);
             box.setFilter(text -> text.chars().allMatch(Character::isDigit));
             box.setValue(String.valueOf(settings.weights().get(i)));
@@ -158,7 +160,7 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
     }
 
     private static int mixColumnX(int i) {
-        return 6 + i * 54;
+        return 6 + i * MIX_COL_W;
     }
 
     private static MutableComponent tr(String key, Object... args) {
@@ -325,7 +327,7 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
     private static int[] ghostSlotPos(int slot) {
         if (slot == SUBGRADE_SLOT)
             return new int[] {COL_B + COL_W - 20, row(3) - 2};
-        return new int[] {mixColumnX(slot) + 18, MIX_Y + 1};
+        return new int[] {mixColumnX(slot) + (MIX_COL_W - 18) / 2, MIX_Y + 1};
     }
 
     private int ghostSlotAt(double mx, double my) {
