@@ -43,9 +43,11 @@ import org.lwjgl.glfw.GLFW;
  * Every change recomputes the bed (debounced) and stores the settings on the item.
  */
 public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
-    private static final int SUBGRADE_SLOT = 6;
+    private static final int SUBGRADE_SLOT = PlannerSettings.SLOTS; // ghost slot index right after the mix slots
     private static final int COL_A = 6, COL_B = 168, COL_W = 156, HALF_W = 77;
     private static final int RECOMPUTE_DELAY_TICKS = 3;
+    /** Width of one material column: ghost slot above, slider + number box below (wide enough for "100"). */
+    private static final int MIX_COL_W = 64;
     /** Short delay so tooltips do not pop up while the mouse only passes over a widget. */
     private static final Duration TOOLTIP_DELAY = Duration.ofMillis(400);
 
@@ -123,10 +125,10 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
 
         for (int i = 0; i < PlannerSettings.SLOTS; i++) {
             final int slot = i;
-            weightSliders[i] = addRenderableWidget(new IntSlider(l + mixColumnX(i) + 1, t + MIX_Y + 22, 27, 12, 0, 100, 5,
+            weightSliders[i] = addRenderableWidget(new IntSlider(l + mixColumnX(i) + 1, t + MIX_Y + 22, 30, 12, 0, 100, 5,
                     settings.weights().get(i), v -> Component.empty(), v -> setWeight(slot, v)));
             tip(weightSliders[i], "gui.weight");
-            EditBox box = new EditBox(font, l + mixColumnX(i) + 30, t + MIX_Y + 22, 23, 12, tr("gui.weight"));
+            EditBox box = new EditBox(font, l + mixColumnX(i) + 33, t + MIX_Y + 22, 30, 12, tr("gui.weight"));
             box.setMaxLength(3);
             box.setFilter(text -> text.chars().allMatch(Character::isDigit));
             box.setValue(String.valueOf(settings.weights().get(i)));
@@ -158,7 +160,7 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
     }
 
     private static int mixColumnX(int i) {
-        return 6 + i * 54;
+        return 6 + i * MIX_COL_W;
     }
 
     private static MutableComponent tr(String key, Object... args) {
@@ -208,7 +210,7 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
             Component reason = result == null ? tr("gui.reason.no_track")
                     : result.blocks().isEmpty() ? tr("gui.reason.empty")
                     : result.blocks().size() > max ? tr("gui.reason.too_big", result.blocks().size(), max)
-                    : tr("gui.generate.tooltip");
+                    : withWarning(tr("gui.generate.tooltip"));
             generateButton.setTooltip(Tooltip.create(reason));
         }
     }
@@ -271,10 +273,19 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
         if (slot == SUBGRADE_SLOT) {
             settings = settings.withSubgradeMaterial(block);
         } else {
+            boolean wasSet = settings.hasMaterial(slot);
             List<Block> m = new ArrayList<>(settings.materials());
             m.set(slot, block);
-            settings = settings.withMaterials(m, settings.weights());
-            evenWeights(); // presence changed: split evenly again
+            List<Integer> w = new ArrayList<>(settings.weights());
+            if (block == Blocks.AIR) {
+                w.set(slot, 0);
+            } else if (!wasSet) {
+                // never touch the other shares: the new material only gets what is left up to 100 %
+                boolean[] present = new boolean[PlannerSettings.SLOTS];
+                for (int i = 0; i < present.length; i++) present[i] = m.get(i) != Blocks.AIR;
+                w.set(slot, MaterialDistributor.remainderWeight(w.stream().mapToInt(Integer::intValue).toArray(), present, slot));
+            }
+            settings = settings.withMaterials(m, w);
         }
         updateWidgetStates();
         dirty();
@@ -316,7 +327,7 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
     private static int[] ghostSlotPos(int slot) {
         if (slot == SUBGRADE_SLOT)
             return new int[] {COL_B + COL_W - 20, row(3) - 2};
-        return new int[] {mixColumnX(slot) + 18, MIX_Y + 1};
+        return new int[] {mixColumnX(slot) + (MIX_COL_W - 18) / 2, MIX_Y + 1};
     }
 
     private int ghostSlotAt(double mx, double my) {
@@ -524,17 +535,16 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
         Component hint = subgradeHint();
         if (hint != null)
             g.drawString(font, hint, COL_B, row(5) + 3, 0xFF8A4B00, false);
-        // right column below the buttons: sum / hint, wrapped so it always stays inside the window
-        int sum = 0;
-        for (int w : settings.activeWeights()) sum += w;
-        boolean any = false;
-        for (int i = 0; i < PlannerSettings.SLOTS; i++) any |= settings.hasMaterial(i);
+        // right column below the buttons: sum / warning, wrapped so it always stays inside the window
         int x = 176, y = INV_Y + 44, maxY = imageHeight - 2;
-        if (!any)
+        if (!anyMaterial())
             y = drawWrapped(g, tr("gui.no_material"), x, y, maxY, 0xFF5A5A5A);
-        else
-            y = drawWrapped(g, sum == 100 ? tr("gui.sum", sum) : tr("gui.sum_normalised", sum), x, y, maxY,
-                    sum == 100 ? 0xFF2B2B2B : 0xFF8A4B00);
+        else {
+            int sum = weightSum();
+            Component warning = weightWarning();
+            y = drawWrapped(g, warning == null ? tr("gui.sum", sum) : warning, x, y, maxY,
+                    warning == null ? 0xFF2B2B2B : sum == 0 ? 0xFFB02020 : 0xFF8A4B00);
+        }
         drawWrapped(g, tr("gui.mix"), x, y, maxY, 0xFF5A5A5A);
     }
 
@@ -546,6 +556,39 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
             y += 9;
         }
         return y;
+    }
+
+    private boolean anyMaterial() {
+        for (int i = 0; i < PlannerSettings.SLOTS; i++)
+            if (settings.hasMaterial(i))
+                return true;
+        return false;
+    }
+
+    private int weightSum() {
+        int sum = 0;
+        for (int w : settings.activeWeights()) sum += w;
+        return sum;
+    }
+
+    /** Warning when the shares of the set materials do not add up to 100 %, otherwise null. Never blocks anything. */
+    private MutableComponent weightWarning() {
+        if (!anyMaterial())
+            return null;
+        int sum = weightSum();
+        if (sum == 0)
+            return tr("gui.sum_zero");
+        if (sum < 100)
+            return tr("gui.sum_under", sum, 100 - sum);
+        if (sum > 100)
+            return tr("gui.sum_over", sum, sum - 100);
+        return null;
+    }
+
+    /** Appends the share warning, if any, as a second line. */
+    private MutableComponent withWarning(MutableComponent text) {
+        MutableComponent warning = weightWarning();
+        return warning == null ? text : text.append("\n").append(warning.withStyle(ChatFormatting.GOLD));
     }
 
     private Component infoLine() {

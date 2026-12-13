@@ -24,7 +24,8 @@ import net.minecraft.world.level.block.Blocks;
 public record PlannerSettings(Geometry geometry, List<Block> materials, List<Integer> weights, Block subgradeMaterial,
                               boolean mixForFull, boolean ghostBlocks, long seed) {
 
-    public static final int SLOTS = 6;
+    /** Material slots in the mix. Settings saved with more slots (older versions had 6) are cut to this. */
+    public static final int SLOTS = 5;
 
     /** Geometry part, mirrors {@link BedSettings} but clamps and serialises. */
     public record Geometry(int bedWidth, int bedOffset, boolean parallel, int spacing, int parallelCount,

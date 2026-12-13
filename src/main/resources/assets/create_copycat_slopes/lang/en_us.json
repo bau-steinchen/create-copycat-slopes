@@ -51,7 +51,9 @@
   "create_copycat_slopes.gui.show_context.tooltip": "Show surrounding blocks in the preview",
   "create_copycat_slopes.gui.no_material": "No material set: copycats stay empty.",
   "create_copycat_slopes.gui.sum": "Sum %s %%",
-  "create_copycat_slopes.gui.sum_normalised": "Sum %s %%, will be normalised",
+  "create_copycat_slopes.gui.sum_under": "Sum %s %%: %s %% missing. Scaled up proportionally.",
+  "create_copycat_slopes.gui.sum_over": "Sum %s %%: %s %% too much. Scaled down proportionally.",
+  "create_copycat_slopes.gui.sum_zero": "Sum 0 %%: copycats stay empty.",
   "create_copycat_slopes.gui.mix": "Material: click a block or drag from JEI",
   "create_copycat_slopes.gui.info": "Length %s · Height %s · Grade %s %% · %s blocks · %s layers",
   "create_copycat_slopes.gui.subgrade_slot": "Subgrade material",
@@ -74,7 +76,7 @@
   "create_copycat_slopes.gui.reroll": "Reroll",
   "create_copycat_slopes.gui.reroll.tooltip": "Scatter the materials randomly again. Shares stay exact, preview and schematic stay identical.",
   "create_copycat_slopes.gui.weight": "Share in percent",
-  "create_copycat_slopes.gui.weight.tooltip": "Share in percent (0 to 100). Drag the slider or type a number. Hold Shift while dragging for steps of 1.",
+  "create_copycat_slopes.gui.weight.tooltip": "Share in percent (0 to 100). Drag the slider or type a number. Hold Shift while dragging for steps of 1. The sum does not have to be 100, shares are used in proportion.",
   "create_copycat_slopes.gui.needs_parallel": "Only active when Parallel is on",
   "create_copycat_slopes.gui.needs_subgrade": "Only active when Fill subgrade is on"
 }
