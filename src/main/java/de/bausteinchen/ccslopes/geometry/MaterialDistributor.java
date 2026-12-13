@@ -97,6 +97,17 @@ public final class MaterialDistributor {
         return quota;
     }
 
+    /**
+     * Share for a slot that just got a material: whatever is left up to 100 % after the other set slots, never
+     * below 0. The other slots keep their values.
+     */
+    public static int remainderWeight(int[] weights, boolean[] present, int slot) {
+        int used = 0;
+        for (int i = 0; i < weights.length; i++)
+            if (i != slot && present[i]) used += Math.max(0, weights[i]);
+        return Math.max(0, Math.min(100, 100 - used));
+    }
+
     /** Even split in whole percent over the given set slots; remainder to the left-most slots. */
     public static int[] evenWeights(boolean[] present) {
         int count = 0;

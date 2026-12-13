@@ -79,4 +79,15 @@ class MaterialDistributorTest {
         for (int s : MaterialDistributor.scatter(new int[6], 10, 1))
             assertEquals(-1, s);
     }
+
+    @Test
+    void newMaterialGetsRemainder() {
+        boolean[] present = {true, true, true, false, false, false};
+        assertEquals(30, MaterialDistributor.remainderWeight(new int[] {50, 20, 0, 0, 0, 0}, present, 2));
+        // over 100 already: new slot starts at 0
+        assertEquals(0, MaterialDistributor.remainderWeight(new int[] {80, 40, 0, 0, 0, 0}, present, 2));
+        // first material gets everything; weights of empty slots do not count
+        boolean[] only = {false, false, false, true, false, false};
+        assertEquals(100, MaterialDistributor.remainderWeight(new int[] {50, 20, 0, 0, 0, 0}, only, 3));
+    }
 }
