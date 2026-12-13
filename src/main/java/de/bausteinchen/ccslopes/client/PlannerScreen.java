@@ -2,6 +2,7 @@ package de.bausteinchen.ccslopes.client;
 
 import static de.bausteinchen.ccslopes.menu.PlannerMenu.*;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -19,6 +20,7 @@ import de.bausteinchen.ccslopes.schematic.BedBuilder;
 import de.bausteinchen.ccslopes.track.TrackPaths;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
@@ -26,6 +28,7 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.BlockItem;
@@ -43,6 +46,8 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
     private static final int SUBGRADE_SLOT = 6;
     private static final int COL_A = 6, COL_B = 168, COL_W = 156, HALF_W = 77;
     private static final int RECOMPUTE_DELAY_TICKS = 3;
+    /** Short delay so tooltips do not pop up while the mouse only passes over a widget. */
+    private static final Duration TOOLTIP_DELAY = Duration.ofMillis(400);
 
     private PlannerSettings settings;
     private final Optional<TrackPath> path;
@@ -83,41 +88,36 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
         nameBox = new EditBox(font, l + COL_A + 1, t + row(0), COL_W - 2, 14, tr("gui.name"));
         nameBox.setMaxLength(48);
         nameBox.setValue(oldName);
-        nameBox.setTooltip(Tooltip.create(tr("gui.name.tooltip")));
+        tip(nameBox, "gui.name");
         addRenderableWidget(nameBox);
 
-        addRenderableWidget(new IntSlider(l + COL_A, t + row(1), COL_W, 14, 1, CCSConfig.maxBedWidth(), 1, geo.bedWidth(),
-                v -> tr("gui.bed_width", v), v -> geometry(g -> with(g, "width", v))));
-        addRenderableWidget(new IntSlider(l + COL_A, t + row(2), COL_W, 14, -4, 4, 1, geo.bedOffset(),
+        tip(addRenderableWidget(new IntSlider(l + COL_A, t + row(1), COL_W, 14, 1, CCSConfig.maxBedWidth(), 1, geo.bedWidth(),
+                v -> tr("gui.bed_width", v), v -> geometry(g -> with(g, "width", v)))), "gui.bed_width");
+        tip(addRenderableWidget(new IntSlider(l + COL_A, t + row(2), COL_W, 14, -4, 4, 1, geo.bedOffset(),
                 v -> v == 0 ? tr("gui.bed_offset.centred") : tr("gui.bed_offset", (v > 0 ? "+" : "") + v),
-                v -> geometry(g -> with(g, "offset", v))));
-        addRenderableWidget(new IntSlider(l + COL_A, t + row(3), COL_W, 14, 0, 8, 1, geo.bedDepth(),
-                v -> tr("gui.bed_depth", v), v -> geometry(g -> with(g, "depth", v))));
-        addRenderableWidget(new IntSlider(l + COL_A, t + row(4), COL_W, 14, 0, 4, 1, geo.clearancePx(),
-                v -> tr("gui.clearance", v), v -> geometry(g -> with(g, "clearance", v))));
-        addRenderableWidget(CycleButton.onOffBuilder(settings.ghostBlocks())
-                .create(l + COL_A, t + row(5), HALF_W, 14, tr("gui.ghosts"), (b, v) -> { settings = settings.withGhostBlocks(v); dirty(); }))
-                .setTooltip(Tooltip.create(tr("gui.ghosts.tooltip")));
-        addRenderableWidget(CycleButton.onOffBuilder(settings.mixForFull())
-                .create(l + COL_A + HALF_W + 2, t + row(5), HALF_W, 14, tr("gui.mix_full"), (b, v) -> { settings = settings.withMixForFull(v); dirty(); }))
-                .setTooltip(Tooltip.create(tr("gui.mix_full.tooltip")));
+                v -> geometry(g -> with(g, "offset", v)))), "gui.bed_offset");
+        tip(addRenderableWidget(new IntSlider(l + COL_A, t + row(3), COL_W, 14, 0, 8, 1, geo.bedDepth(),
+                v -> tr("gui.bed_depth", v), v -> geometry(g -> with(g, "depth", v)))), "gui.bed_depth");
+        tip(addRenderableWidget(new IntSlider(l + COL_A, t + row(4), COL_W, 14, 0, 4, 1, geo.clearancePx(),
+                v -> tr("gui.clearance", v), v -> geometry(g -> with(g, "clearance", v)))), "gui.clearance");
+        tip(addRenderableWidget(CycleButton.onOffBuilder(settings.ghostBlocks())
+                .create(l + COL_A, t + row(5), HALF_W, 14, tr("gui.ghosts"), (b, v) -> { settings = settings.withGhostBlocks(v); dirty(); })), "gui.ghosts");
+        tip(addRenderableWidget(CycleButton.onOffBuilder(settings.mixForFull())
+                .create(l + COL_A + HALF_W + 2, t + row(5), HALF_W, 14, tr("gui.mix_full"), (b, v) -> { settings = settings.withMixForFull(v); dirty(); })), "gui.mix_full");
 
-        addRenderableWidget(CycleButton.onOffBuilder(geo.parallel())
-                .create(l + COL_B, t + row(0), HALF_W, 14, tr("gui.parallel"), (b, v) -> geometry(g -> with(g, "parallel", v ? 1 : 0))))
-                .setTooltip(Tooltip.create(tr("gui.parallel.tooltip")));
+        tip(addRenderableWidget(CycleButton.onOffBuilder(geo.parallel())
+                .create(l + COL_B, t + row(0), HALF_W, 14, tr("gui.parallel"), (b, v) -> geometry(g -> with(g, "parallel", v ? 1 : 0)))), "gui.parallel");
         sideButton = addRenderableWidget(CycleButton.<BedSettings.Side>builder(s -> tr("gui.side." + s.name().toLowerCase(Locale.ROOT)))
                 .withValues(BedSettings.Side.values()).withInitialValue(geo.side())
                 .create(l + COL_B + HALF_W + 2, t + row(0), HALF_W, 14, tr("gui.side"), (b, v) -> geometry(g -> withSide(g, v))));
         spacingSlider = addRenderableWidget(new IntSlider(l + COL_B, t + row(1), COL_W, 14, 3, 16, 1, geo.spacing(),
                 v -> tr("gui.spacing", v), v -> geometry(g -> with(g, "spacing", v))));
-        spacingSlider.setTooltip(Tooltip.create(tr("gui.spacing.tooltip")));
         countSlider = addRenderableWidget(new IntSlider(l + COL_B, t + row(2), HALF_W, 14, 1, 3, 1, geo.parallelCount(),
                 v -> tr("gui.count", v), v -> geometry(g -> with(g, "count", v))));
         fillGapButton = addRenderableWidget(CycleButton.onOffBuilder(geo.fillGap())
                 .create(l + COL_B + HALF_W + 2, t + row(2), HALF_W, 14, tr("gui.fill_gap"), (b, v) -> geometry(g -> with(g, "fill_gap", v ? 1 : 0))));
-        addRenderableWidget(CycleButton.onOffBuilder(geo.subgrade())
-                .create(l + COL_B, t + row(3), COL_W - 24, 14, tr("gui.subgrade"), (b, v) -> geometry(g -> with(g, "subgrade", v ? 1 : 0))))
-                .setTooltip(Tooltip.create(tr("gui.subgrade.tooltip")));
+        tip(addRenderableWidget(CycleButton.onOffBuilder(geo.subgrade())
+                .create(l + COL_B, t + row(3), COL_W - 24, 14, tr("gui.subgrade"), (b, v) -> geometry(g -> with(g, "subgrade", v ? 1 : 0)))), "gui.subgrade");
         subgradeDepthSlider = addRenderableWidget(new IntSlider(l + COL_B, t + row(4), COL_W, 14, 1, 32, 1, geo.subgradeDepth(),
                 v -> tr("gui.subgrade_depth", v), v -> geometry(g -> with(g, "subgrade_depth", v))));
 
@@ -125,7 +125,7 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
             final int slot = i;
             weightSliders[i] = addRenderableWidget(new IntSlider(l + mixColumnX(i) + 1, t + MIX_Y + 22, 27, 12, 0, 100, 5,
                     settings.weights().get(i), v -> Component.empty(), v -> setWeight(slot, v)));
-            weightSliders[i].setTooltip(Tooltip.create(tr("gui.weight.tooltip")));
+            tip(weightSliders[i], "gui.weight");
             EditBox box = new EditBox(font, l + mixColumnX(i) + 30, t + MIX_Y + 22, 23, 12, tr("gui.weight"));
             box.setMaxLength(3);
             box.setFilter(text -> text.chars().allMatch(Character::isDigit));
@@ -136,16 +136,17 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
                 weightSliders[slot].set(v);
                 setWeight(slot, v);
             });
-            box.setTooltip(Tooltip.create(tr("gui.weight.tooltip")));
+            tip(box, "gui.weight");
             weightBoxes[i] = addRenderableWidget(box);
         }
 
-        addRenderableWidget(Button.builder(tr("gui.reroll"), b -> reroll())
-                .bounds(l + 251, t + INV_Y, 73, 16).tooltip(Tooltip.create(tr("gui.reroll.tooltip"))).build());
-        addRenderableWidget(Button.builder(tr("gui.even"), b -> evenWeights())
-                .bounds(l + 176, t + INV_Y, 73, 16).tooltip(Tooltip.create(tr("gui.even.tooltip"))).build());
+        tip(addRenderableWidget(Button.builder(tr("gui.reroll"), b -> reroll())
+                .bounds(l + 251, t + INV_Y, 73, 16).build()), "gui.reroll");
+        tip(addRenderableWidget(Button.builder(tr("gui.even"), b -> evenWeights())
+                .bounds(l + 176, t + INV_Y, 73, 16).build()), "gui.even");
         generateButton = addRenderableWidget(Button.builder(tr("gui.generate"), b -> generate())
                 .bounds(l + 176, t + INV_Y + 20, 148, 20).build());
+        generateButton.setTooltipDelay(TOOLTIP_DELAY);
 
         updateWidgetStates();
         if (result == null)
@@ -160,8 +161,26 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
         return 6 + i * 54;
     }
 
-    private static net.minecraft.network.chat.MutableComponent tr(String key, Object... args) {
+    private static MutableComponent tr(String key, Object... args) {
         return Component.translatable("create_copycat_slopes." + key, args);
+    }
+
+    /** Sets the tooltip {@code <key>.tooltip} with the common delay and returns the widget. */
+    private static <T extends AbstractWidget> T tip(T widget, String key) {
+        return tip(widget, key, null);
+    }
+
+    /**
+     * Like {@link #tip(AbstractWidget, String)}; if {@code inactiveKey} is given, a second line explains why the
+     * widget is disabled.
+     */
+    private static <T extends AbstractWidget> T tip(T widget, String key, String inactiveKey) {
+        MutableComponent text = tr(key + ".tooltip");
+        if (inactiveKey != null)
+            text = text.append("\n").append(tr(inactiveKey).withStyle(ChatFormatting.GOLD));
+        widget.setTooltip(Tooltip.create(text));
+        widget.setTooltipDelay(TOOLTIP_DELAY);
+        return widget;
     }
 
     private void updateWidgetStates() {
@@ -171,6 +190,12 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
         sideButton.active = g.parallel();
         fillGapButton.active = g.parallel();
         subgradeDepthSlider.active = g.subgrade();
+        String needsParallel = g.parallel() ? null : "gui.needs_parallel";
+        tip(spacingSlider, "gui.spacing", needsParallel);
+        tip(countSlider, "gui.count", needsParallel);
+        tip(sideButton, "gui.side", needsParallel);
+        tip(fillGapButton, "gui.fill_gap", needsParallel);
+        tip(subgradeDepthSlider, "gui.subgrade_depth", g.subgrade() ? null : "gui.needs_subgrade");
         for (int i = 0; i < PlannerSettings.SLOTS; i++) {
             weightSliders[i].active = settings.hasMaterial(i);
             weightSliders[i].set(settings.weights().get(i));
@@ -562,7 +587,9 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
             g.renderComponentTooltip(font, tip, mx, my);
         } else if (result != null && mx >= leftPos + 6 && mx < leftPos + WIDTH && my >= topPos + INFO_Y - 1 && my < topPos + INFO_Y + 9) {
             g.renderComponentTooltip(font, demandTooltip(), mx, my);
-        } else if (inPreview(mx, my) && !toggleAt(mx, my, 0) && !toggleAt(mx, my, 1) && dragButton < 0) {
+        } else if (dragButton < 0 && (toggleAt(mx, my, 0) || toggleAt(mx, my, 1))) {
+            g.renderTooltip(font, font.split(tr(toggleAt(mx, my, 0) ? "gui.show_track.tooltip" : "gui.show_context.tooltip"), 200), mx, my);
+        } else if (inPreview(mx, my) && dragButton < 0) {
             // no tooltip, keeps the view clear
         } else {
             renderTooltip(g, mx, my);
