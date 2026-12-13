@@ -2,6 +2,7 @@ package de.bausteinchen.ccslopes.client;
 
 import static de.bausteinchen.ccslopes.menu.PlannerMenu.*;
 
+import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,7 +28,10 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.Rect2i;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
@@ -43,6 +47,7 @@ import org.lwjgl.glfw.GLFW;
  * Every change recomputes the bed (debounced) and stores the settings on the item.
  */
 public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
+    private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
     private static final int SUBGRADE_SLOT = PlannerSettings.SLOTS; // ghost slot index right after the mix slots
     private static final int COL_A = 6, COL_B = 168, COL_W = 156, HALF_W = 77;
     private static final int RECOMPUTE_DELAY_TICKS = 3;
@@ -63,7 +68,7 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
     private IntSlider spacingSlider, countSlider, subgradeDepthSlider;
     private CycleButton<BedSettings.Side> sideButton;
     private CycleButton<Boolean> fillGapButton;
-    private Button generateButton;
+    private Button generateButton, saveButton;
     private final IntSlider[] weightSliders = new IntSlider[PlannerSettings.SLOTS];
     private final EditBox[] weightBoxes = new EditBox[PlannerSettings.SLOTS];
     private boolean syncingBoxes;
@@ -147,8 +152,12 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
         tip(addRenderableWidget(Button.builder(tr("gui.even"), b -> evenWeights())
                 .bounds(l + 176, t + INV_Y, 73, 16).build()), "gui.even");
         generateButton = addRenderableWidget(Button.builder(tr("gui.generate"), b -> generate())
-                .bounds(l + 176, t + INV_Y + 20, 148, 20).build());
+                .bounds(l + 176, t + INV_Y + 18, 148, 16).build());
         generateButton.setTooltipDelay(TOOLTIP_DELAY);
+        saveButton = addRenderableWidget(Button.builder(tr("gui.save"), b -> saveLocally())
+                .bounds(l + 176, t + INV_Y + 36, 148, 16).build());
+        saveButton.setTooltipDelay(TOOLTIP_DELAY);
+        nameBox.setResponder(text -> updateWidgetStates());
 
         updateWidgetStates();
         if (result == null)
@@ -212,7 +221,21 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
                     : result.blocks().size() > max ? tr("gui.reason.too_big", result.blocks().size(), max)
                     : withWarning(tr("gui.generate.tooltip"));
             generateButton.setTooltip(Tooltip.create(reason));
+            saveButton.active = ok;
+            saveButton.setTooltip(Tooltip.create(ok ? withWarning(saveTooltip()) : reason));
         }
+    }
+
+    private String saveFileName() {
+        return LocalSchematicSaver.fileName(nameBox.getValue(), menu.target.defaultName());
+    }
+
+    private MutableComponent saveTooltip() {
+        MutableComponent text = tr("gui.save.tooltip");
+        String file = saveFileName();
+        if (LocalSchematicSaver.exists(file))
+            text = text.append("\n").append(tr("gui.save.overwrite", file).withStyle(ChatFormatting.GOLD));
+        return text;
     }
 
     // ------------------------------------------------------------------ settings changes
@@ -371,6 +394,30 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
         }
         PacketDistributor.sendToServer(new CCSNetwork.SaveSettings(settings));
         PacketDistributor.sendToServer(new CCSNetwork.Generate(menu.target, settings, nameBox.getValue()));
+    }
+
+    /** Writes the previewed bed into the player's own schematics folder; the menu stays open. */
+    private void saveLocally() {
+        if (dirtyTicks >= 0) {
+            dirtyTicks = -1;
+            recompute();
+            PacketDistributor.sendToServer(new CCSNetwork.SaveSettings(settings));
+        }
+        if (minecraft == null || minecraft.player == null || result == null || result.blocks().isEmpty())
+            return;
+        try {
+            LocalSchematicSaver.Saved saved = LocalSchematicSaver.save(result.blocks(), saveFileName());
+            Component file = Component.literal(saved.file()).withStyle(style -> style.withUnderlined(true)
+                    .withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_FILE, LocalSchematicSaver.folder().toAbsolutePath().toString()))
+                    .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, tr("message.saved.open_folder"))));
+            BlockPos o = saved.origin();
+            minecraft.player.displayClientMessage(Component.translatable("create_copycat_slopes.message.saved", file,
+                    saved.blocks(), o.getX(), o.getY(), o.getZ()).withStyle(ChatFormatting.GREEN), false);
+        } catch (IOException e) {
+            LOGGER.error("Could not save schematic locally", e);
+            minecraft.player.displayClientMessage(tr("message.io_error").withStyle(ChatFormatting.RED), false);
+        }
+        updateWidgetStates();
     }
 
     @Override
@@ -536,7 +583,7 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
         if (hint != null)
             g.drawString(font, hint, COL_B, row(5) + 3, 0xFF8A4B00, false);
         // right column below the buttons: sum / warning, wrapped so it always stays inside the window
-        int x = 176, y = INV_Y + 44, maxY = imageHeight - 2;
+        int x = 176, y = INV_Y + 56, maxY = imageHeight - 2;
         if (!anyMaterial())
             y = drawWrapped(g, tr("gui.no_material"), x, y, maxY, 0xFF5A5A5A);
         else {
@@ -545,7 +592,6 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
             y = drawWrapped(g, warning == null ? tr("gui.sum", sum) : warning, x, y, maxY,
                     warning == null ? 0xFF2B2B2B : sum == 0 ? 0xFFB02020 : 0xFF8A4B00);
         }
-        drawWrapped(g, tr("gui.mix"), x, y, maxY, 0xFF5A5A5A);
     }
 
     /** Draws text wrapped to the right column, never below maxY. Returns the next free y. */
