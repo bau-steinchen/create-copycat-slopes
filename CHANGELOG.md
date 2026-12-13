@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.0.4](https://github.com/bau-steinchen/create-copycat-slopes/compare/v0.0.3...v0.0.4) (2026-12-13)
+
+
+### Features
+
+* **gui:** keep material shares as set, warn when they do not add up to 100 % ([#11](https://github.com/bau-steinchen/create-copycat-slopes/issues/11)) ([747d30e](https://github.com/bau-steinchen/create-copycat-slopes/commit/747d30ea384d35ddb17f71ef0d02dc8bc6620b77))
+* **gui:** save schematic button that writes straight to the schematics folder ([#12](https://github.com/bau-steinchen/create-copycat-slopes/issues/12)) ([7cbf476](https://github.com/bau-steinchen/create-copycat-slopes/commit/7cbf476630bcc0816d3fe1a3c2bc83bc7b3e55eb))
+* **gui:** tooltips for every planner button and slider ([#9](https://github.com/bau-steinchen/create-copycat-slopes/issues/9)) ([21adc75](https://github.com/bau-steinchen/create-copycat-slopes/commit/21adc752a18ef22f04143f6e71346f68be169b7c))
+
 ## [0.0.3](https://github.com/bau-steinchen/create-copycat-slopes/releases/tag/v0.0.3) (2026-12-06)
 
 
