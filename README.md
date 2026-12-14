@@ -27,8 +27,10 @@ with a stored seed ("Reroll" picks a new one), so the cannon builds exactly what
 Create's mechanical roller on a train paves in full blocks and slabs, so it would tear down the copycat layers
 of a track bed. This mod keeps rollers away from them (server config `rollerGuard`, default `BOTH`):
 
-* `SLOPES`: a roller is switched off completely (no breaking, no paving) while it runs over sloped track.
-  Flat track and flat curves are rolled as usual.
+* `SLOPES`: a roller in "Tunnel Pave" mode is switched off completely (no breaking, no paving) while it runs
+  over sloped track. Flat track and flat curves are rolled as usual. Rollers in "Straight Fill" or "Wide Fill"
+  keep working on slopes: they never replace solid blocks, and addons such as
+  [Create Copycats Roller](https://modrinth.com/project/kYMo8tnL) pave copycat layers in those modes.
 * `COPYCATS`: a roller never breaks a copycat block (Create's or Copycats+), on any track.
 * `BOTH`: both of the above. `OFF`: rollers work as in Create.
 

@@ -31,12 +31,25 @@ public final class RollerProtection {
     /** Height difference (in blocks) between the ends of a track edge above which it counts as sloped. */
     static final double SLOPE_EPSILON = 1e-3;
     private static final String COPYCATS_PLUS = "copycats";
+    private static final int TUNNEL_PAVE_ORDINAL = 0;
 
     private RollerProtection() {}
 
-    /** True if the roller should do nothing at all right now: the guard covers slopes and its track is sloped. */
+    /**
+     * True if the roller should do nothing at all right now: the guard covers slopes, the roller is in "Tunnel Pave"
+     * mode and its track is sloped. Rollers in a fill mode keep working: Create never replaces solid blocks there,
+     * and addons such as Create Copycats Roller pave copycat layers in those modes.
+     */
     public static boolean pausedOnSlope(MovementContext context) {
-        return CCSConfig.rollerGuard().slopes() && isOnSlope(context);
+        return CCSConfig.rollerGuard().slopes() && isTunnelPave(context) && isOnSlope(context);
+    }
+
+    /**
+     * True if the roller is set to "Tunnel Pave", the only mode that breaks blocks. Create's {@code RollingMode} is
+     * package-private, so this reads the ordinal it stores (0 = TUNNEL_PAVE, 1 = STRAIGHT_FILL, 2 = WIDE_FILL).
+     */
+    public static boolean isTunnelPave(MovementContext context) {
+        return context.blockEntityData.getInt("ScrollValue") == TUNNEL_PAVE_ORDINAL;
     }
 
     /** True if the roller must leave this block alone: the guard covers copycats and the block is one. */

@@ -14,7 +14,7 @@ public final class CCSConfig {
     public enum RollerGuard {
         /** Rollers behave as in Create. */
         OFF,
-        /** Rollers are switched off completely while they run over sloped track. */
+        /** Rollers in "Tunnel Pave" mode are switched off completely while they run over sloped track. */
         SLOPES,
         /** Rollers never break copycat blocks, on any track. */
         COPYCATS,
@@ -34,7 +34,8 @@ public final class CCSConfig {
         MAX_REACH = b.comment("Maximum distance in blocks between player and track when generating.")
                 .defineInRange("maxReach", 64, 8, 512);
         ROLLER_GUARD = b.comment("Keeps Create's mechanical rollers on trains from tearing down copycat track beds.",
-                        "SLOPES: rollers switch off completely (no breaking, no paving) while on sloped track.",
+                        "SLOPES: rollers in Tunnel Pave mode switch off completely (no breaking, no paving) while on sloped track.",
+                        "Rollers in Straight Fill or Wide Fill keep working (needed by Create Copycats Roller).",
                         "COPYCATS: rollers never break copycat blocks. BOTH: both. OFF: rollers work as in Create.")
                 .defineEnum("rollerGuard", RollerGuard.BOTH);
         SPEC = b.build();
