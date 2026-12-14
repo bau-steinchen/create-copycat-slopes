@@ -35,7 +35,8 @@ public final class BedPlanner {
             double top = Math.floor(c.minY * 8 + EPS) / 8d;
             // First and last block of the bed are always full blocks, flush with the track blocks they meet.
             // Without this the conservative sampling can leave 7/8 layers there, a small hollow before the rise.
-            if (isEndColumn(c, start, startDir) || isEndColumn(c, end, endDir)) {
+            boolean endColumn = isEndColumn(c, start, startDir) || isEndColumn(c, end, endDir);
+            if (endColumn) {
                 double whole = Math.round(c.minY);
                 if (Math.abs(whole - c.minY) <= END_SNAP)
                     top = whole;
@@ -53,6 +54,15 @@ public final class BedPlanner {
                 topLayers = 8;
             }
 
+            Split split = settings.halfLayers() && !endColumn ? split(c, topY, topLayers) : null;
+            if (split != null && split.upper() != null) {
+                int y = topY + 1;
+                WorldProbe.Kind kind = world.probe(c.x, y, c.z);
+                if (kind != WorldProbe.Kind.TRACK)
+                    cells.add(BedCell.half(c.x, y, c.z, split.axis(), split.upper()[0], split.upper()[1],
+                            BedCell.Role.TOP, c.t, c.lateral, kind == WorldProbe.Kind.SOLID));
+            }
+
             int lowest = Integer.MAX_VALUE;
             for (int i = 0; i <= settings.bedDepth(); i++) {
                 int y = topY - i;
@@ -60,8 +70,13 @@ public final class BedPlanner {
                 lowest = y;
                 if (kind == WorldProbe.Kind.TRACK)
                     continue;
-                cells.add(new BedCell(c.x, y, c.z, i == 0 ? topLayers : 8, i == 0 ? BedCell.Role.TOP : BedCell.Role.BED,
-                        c.t, c.lateral, kind == WorldProbe.Kind.SOLID, true));
+                boolean solid = kind == WorldProbe.Kind.SOLID;
+                if (i == 0 && split != null && split.lower()[0] != split.lower()[1])
+                    cells.add(BedCell.half(c.x, y, c.z, split.axis(), split.lower()[0], split.lower()[1],
+                            BedCell.Role.TOP, c.t, c.lateral, solid));
+                else
+                    cells.add(new BedCell(c.x, y, c.z, i == 0 ? topLayers : 8, i == 0 ? BedCell.Role.TOP : BedCell.Role.BED,
+                            c.t, c.lateral, solid, true));
             }
 
             if (settings.subgrade() && lowest != Integer.MAX_VALUE) {
@@ -88,6 +103,38 @@ public final class BedPlanner {
         cells.sort(ORDER);
         Vec3d a = path.position(0), b = path.position(1);
         return new BedPlan(cells, path.length(), b.y() - a.y(), a.horizontalDistance(b), ungrounded);
+    }
+
+    /**
+     * Half layer split of a column's top cell.
+     *
+     * @param lower layers of the negative and positive half in the top cell (0..8 each)
+     * @param upper layers of both halves in the cell above, or null if the higher half stays within the top cell
+     */
+    record Split(BedCell.HalfAxis axis, int[] lower, int[] upper) {}
+
+    /**
+     * Splits a column into two halves along the axis on which its height changes most, so each half can rise as
+     * far as the track above that half allows. Null if both halves end up at the same 1/8 step (flat track,
+     * flat curves, or slopes too gentle to gain a step within half a block).
+     */
+    static Split split(HeightField.Column c, int topY, int topLayers) {
+        double dx = Math.abs(c.halfMinY(true, false) - c.halfMinY(true, true));
+        double dz = Math.abs(c.halfMinY(false, false) - c.halfMinY(false, true));
+        boolean alongX = dx >= dz;
+        int base8 = topY * 8;
+        int neg = Math.max(topLayers, eighths(c.halfMinY(alongX, false)) - base8);
+        int pos = Math.max(topLayers, eighths(c.halfMinY(alongX, true)) - base8);
+        if (neg == pos)
+            return null;
+        int[] lower = {Math.min(neg, 8), Math.min(pos, 8)};
+        int[] upper = Math.max(neg, pos) > 8 ? new int[] {Math.min(Math.max(neg - 8, 0), 8), Math.min(Math.max(pos - 8, 0), 8)} : null;
+        return new Split(alongX ? BedCell.HalfAxis.X : BedCell.HalfAxis.Z, lower, upper);
+    }
+
+    /** Height in whole 1/8 steps, rounded down. */
+    private static int eighths(double y) {
+        return (int) Math.floor(y * 8 + EPS);
     }
 
     private static Vec3d horizontal(Vec3d v) {

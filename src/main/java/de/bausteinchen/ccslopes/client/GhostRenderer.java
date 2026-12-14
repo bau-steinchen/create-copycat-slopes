@@ -47,12 +47,29 @@ public final class GhostRenderer {
             if (n++ > MAX_BOXES) break;
             if (p.pos().distToCenterSqr(cam) > 96 * 96) continue;
             float[] c = colour(p);
-            AABB box = new AABB(p.pos().getX(), p.pos().getY(), p.pos().getZ(), p.pos().getX() + 1,
-                    p.pos().getY() + p.cell().layers() / 8d, p.pos().getZ() + 1).deflate(0.002);
-            LevelRenderer.renderLineBox(ps, lines, box, c[0], c[1], c[2], c[3]);
+            for (AABB box : parts(p))
+                LevelRenderer.renderLineBox(ps, lines, box.deflate(0.002), c[0], c[1], c[2], c[3]);
         }
         buffers.endBatch(RenderType.lines());
         ps.popPose();
+    }
+
+    /**
+     * World boxes a placed cell fills: one for a full block or layer, one per existing half for a half layer
+     * (negative half first).
+     */
+    public static java.util.List<AABB> parts(BedBuilder.Placed p) {
+        BedCell c = p.cell();
+        double x = p.pos().getX(), y = p.pos().getY(), z = p.pos().getZ();
+        if (!c.isHalf())
+            return java.util.List.of(new AABB(x, y, z, x + 1, y + c.layers() / 8d, z + 1));
+        boolean alongX = c.halfAxis() == BedCell.HalfAxis.X;
+        java.util.List<AABB> out = new java.util.ArrayList<>(2);
+        if (c.negLayers() > 0)
+            out.add(new AABB(x, y, z, alongX ? x + 0.5 : x + 1, y + c.negLayers() / 8d, alongX ? z + 1 : z + 0.5));
+        if (c.posLayers() > 0)
+            out.add(new AABB(alongX ? x + 0.5 : x, y, alongX ? z : z + 0.5, x + 1, y + c.posLayers() / 8d, z + 1));
+        return out;
     }
 
     /** Light blue: bed, grey: subgrade, orange: subgrade not reaching ground, red: cell already occupied. */

@@ -70,14 +70,16 @@ public class PreviewRenderer {
         int n = 0;
         for (BedBuilder.Placed p : result.blocks()) {
             if (n++ > MAX_BLOCKS) break;
-            BlockState show = p.material() != null ? p.material() : empty;
-            ps.pushPose();
             BlockPos pos = p.pos();
-            ps.translate(pos.getX(), pos.getY(), pos.getZ());
-            if (!p.cell().isFull())
-                ps.scale(1, p.cell().layers() / 8f, 1);
-            dispatcher.renderSingleBlock(show, ps, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
-            ps.popPose();
+            for (AABB part : GhostRenderer.parts(p)) {
+                BlockState material = part.minX - pos.getX() + part.minZ - pos.getZ() > 0.25 ? p.material2() : p.material();
+                BlockState show = material != null ? material : empty;
+                ps.pushPose();
+                ps.translate(part.minX, part.minY, part.minZ);
+                ps.scale((float) part.getXsize(), (float) part.getYsize(), (float) part.getZsize());
+                dispatcher.renderSingleBlock(show, ps, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+                ps.popPose();
+            }
         }
 
         if (showContext && mc.level != null) {
@@ -106,9 +108,8 @@ public class PreviewRenderer {
             if (!c.blocked() && !(c.role() == BedCell.Role.SUBGRADE && !c.grounded()))
                 continue;
             float[] col = GhostRenderer.colour(p);
-            BlockPos pos = p.pos();
-            LevelRenderer.renderLineBox(ps, lines, new AABB(pos.getX(), pos.getY(), pos.getZ(), pos.getX() + 1,
-                    pos.getY() + c.layers() / 8d, pos.getZ() + 1).inflate(0.01), col[0], col[1], col[2], 1);
+            for (AABB part : GhostRenderer.parts(p))
+                LevelRenderer.renderLineBox(ps, lines, part.inflate(0.01), col[0], col[1], col[2], 1);
         }
         if (showTrack && path != null)
             drawTrack(ps, lines, path, trackCentres);
