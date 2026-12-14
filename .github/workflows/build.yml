@@ -27,6 +27,13 @@ jobs:
           chmod +x ./gradlew
           ./gradlew build --no-daemon
 
+      - name: Upload jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: mod-jar
+          path: build/libs/*.jar
+          if-no-files-found: error
+
       - name: GameTests
         run: |
           mkdir -p runs/gameTestServer
