@@ -127,6 +127,8 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
                 .create(l + COL_B, t + row(3), COL_W - 24, 14, tr("gui.subgrade"), (b, v) -> geometry(g -> with(g, "subgrade", v ? 1 : 0)))), "gui.subgrade");
         subgradeDepthSlider = addRenderableWidget(new IntSlider(l + COL_B, t + row(4), COL_W, 14, 1, 32, 1, geo.subgradeDepth(),
                 v -> tr("gui.subgrade_depth", v), v -> geometry(g -> with(g, "subgrade_depth", v))));
+        tip(addRenderableWidget(CycleButton.onOffBuilder(geo.halfLayers())
+                .create(l + COL_B, t + row(5), COL_W, 14, tr("gui.half_layers"), (b, v) -> geometry(g -> with(g, "half_layers", v ? 1 : 0)))), "gui.half_layers");
 
         for (int i = 0; i < PlannerSettings.SLOTS; i++) {
             final int slot = i;
@@ -260,12 +262,13 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
                 field.equals("depth") ? v : g.bedDepth(),
                 field.equals("clearance") ? v : g.clearancePx(),
                 field.equals("subgrade") ? v != 0 : g.subgrade(),
-                field.equals("subgrade_depth") ? v : g.subgradeDepth());
+                field.equals("subgrade_depth") ? v : g.subgradeDepth(),
+                field.equals("half_layers") ? v != 0 : g.halfLayers());
     }
 
     private static PlannerSettings.Geometry withSide(PlannerSettings.Geometry g, BedSettings.Side side) {
         return new PlannerSettings.Geometry(g.bedWidth(), g.bedOffset(), g.parallel(), g.spacing(), g.parallelCount(),
-                side, g.fillGap(), g.bedDepth(), g.clearancePx(), g.subgrade(), g.subgradeDepth());
+                side, g.fillGap(), g.bedDepth(), g.clearancePx(), g.subgrade(), g.subgradeDepth(), g.halfLayers());
     }
 
     private void setWeight(int slot, int v) {
