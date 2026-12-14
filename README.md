@@ -22,6 +22,16 @@ with a stored seed ("Reroll" picks a new one), so the cannon builds exactly what
 "Create schematic" writes `schematics/uploaded/<player>/<name>.nbt` on the server (plus a copy in the client's
 `schematics/` folder) and gives a deployed schematic item anchored at the bed's lower corner.
 
+## Roller guard
+
+Create's mechanical roller on a train paves in full blocks and slabs, so it would tear down the copycat layers
+of a track bed. This mod keeps rollers away from them (server config `rollerGuard`, default `BOTH`):
+
+* `SLOPES`: a roller is switched off completely (no breaking, no paving) while it runs over sloped track.
+  Flat track and flat curves are rolled as usual.
+* `COPYCATS`: a roller never breaks a copycat block (Create's or Copycats+), on any track.
+* `BOTH`: both of the above. `OFF`: rollers work as in Create.
+
 ## Building
 
 ```

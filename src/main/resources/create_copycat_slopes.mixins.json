@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "de.bausteinchen.ccslopes.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "BlockBreakingMovementBehaviourMixin",
+    "RollerMovementBehaviourMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
