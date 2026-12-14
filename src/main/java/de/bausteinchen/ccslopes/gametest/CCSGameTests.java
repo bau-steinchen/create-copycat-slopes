@@ -7,6 +7,7 @@ import java.util.List;
 import com.simibubi.create.AllBlocks;
 import com.simibubi.create.AllDataComponents;
 import com.simibubi.create.AllItems;
+import com.simibubi.create.content.contraptions.actors.roller.RollerMovementBehaviour;
 import com.simibubi.create.content.schematics.SchematicItem;
 import com.simibubi.create.content.schematics.SchematicProcessor;
 import com.simibubi.create.content.trains.track.BezierConnection;
@@ -19,11 +20,13 @@ import net.createmod.catnip.data.Couple;
 import de.bausteinchen.ccslopes.CopycatSlopes;
 import de.bausteinchen.ccslopes.geometry.BedCell;
 import de.bausteinchen.ccslopes.item.PlannerSettings;
+import de.bausteinchen.ccslopes.roller.RollerProtection;
 import de.bausteinchen.ccslopes.schematic.BedBuilder;
 import de.bausteinchen.ccslopes.schematic.SchematicExporter;
 import de.bausteinchen.ccslopes.schematic.SchematicWriter;
 import de.bausteinchen.ccslopes.track.TrackTarget;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -39,6 +42,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -111,6 +115,36 @@ public class CCSGameTests {
         h.assertTrue(!result.blocks().isEmpty(), "empty ramp bed");
         for (BedBuilder.Placed p : result.blocks())
             h.assertFalse(level.getBlockState(p.pos()).getBlock() instanceof TrackBlock, "bed inside track at " + p.pos());
+        h.succeed();
+    }
+
+    /** With the default guard the roller refuses copycats of Create and Copycats+, but still breaks stone. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void rollerSparesCopycats(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        RollerMovementBehaviour roller = new RollerMovementBehaviour();
+        BlockPos pos = h.absolutePos(new BlockPos(2, 2, 2));
+        BlockState layer = BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("copycats", "copycat_layer"))
+                .defaultBlockState();
+        for (BlockState copycat : List.of(layer, AllBlocks.COPYCAT_STEP.getDefaultState(), AllBlocks.COPYCAT_PANEL.getDefaultState())) {
+            level.setBlock(pos, copycat, 3);
+            h.assertTrue(RollerProtection.isCopycat(copycat), "not seen as copycat: " + copycat);
+            h.assertFalse(roller.canBreak(level, pos, copycat), "roller would break " + copycat);
+        }
+        level.setBlock(pos, Blocks.STONE.defaultBlockState(), 3);
+        h.assertTrue(roller.canBreak(level, pos, Blocks.STONE.defaultBlockState()), "roller no longer breaks stone");
+        h.succeed();
+    }
+
+    /** A bezier that climbs counts as a slope, a flat curve does not. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void slopeDetection(GameTestHelper h) {
+        TrackTarget target = buildCurve(h);
+        TrackBlockEntity be = (TrackBlockEntity) h.getLevel().getBlockEntity(target.pos());
+        BezierConnection bc = be.getConnections().get(target.other());
+        h.assertTrue(RollerProtection.isRise(bc.starts.getFirst().y, bc.starts.getSecond().y), "climbing curve not a slope");
+        h.assertFalse(RollerProtection.isRise(64.0, 64.0), "flat curve seen as slope");
+        h.assertTrue(RollerProtection.isRise(64.0, 64.0625), "1/16 rise not seen");
         h.succeed();
     }
 
