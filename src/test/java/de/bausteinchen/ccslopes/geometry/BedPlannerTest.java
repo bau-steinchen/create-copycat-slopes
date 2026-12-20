@@ -179,6 +179,49 @@ class BedPlannerTest {
         assertTrue(plan.cells().stream().anyMatch(c -> !c.isFull()), "slope should still use layers");
     }
 
+    @Test
+    void blocksBetweenBedAndRailsAreObstacles() {
+        // 8 blocks long, 3 up; a roller filled everything up to y 12 with dirt before
+        TrackPath path = new LinePath(new Vec3d(0, 10, 0.5), new Vec3d(8, 13, 0.5));
+        WorldProbe world = (x, y, z) -> y <= 12 ? WorldProbe.Kind.SOLID : WorldProbe.Kind.REPLACEABLE;
+        BedPlan plan = BedPlanner.plan(path, settings(3, 0), world);
+        assertFalse(plan.obstacles().isEmpty());
+        Map<Long, Integer> topOfColumn = new HashMap<>();
+        plan.cells().forEach(c -> topOfColumn.merge(HeightField.key(c.x(), c.z()), c.y(), Math::max));
+        Set<String> bed = new HashSet<>();
+        plan.cells().forEach(c -> bed.add(c.x() + "," + c.y() + "," + c.z()));
+        for (BedCell o : plan.obstacles()) {
+            assertEquals(BedCell.Role.OBSTACLE, o.role());
+            assertTrue(o.y() <= 12, "only real blocks: " + o);
+            assertFalse(bed.contains(o.x() + "," + o.y() + "," + o.z()), "never a bed cell: " + o);
+            assertTrue(o.y() > topOfColumn.get(HeightField.key(o.x(), o.z())), "above the bed: " + o);
+            // the block's underside is below the rails somewhere over its column
+            double highestRail = 10 + 3 * Math.min(8, o.x() + 1) / 8d + BedPlanner.RAIL_HEIGHT;
+            assertTrue(o.y() < highestRail, "below the rails: " + o);
+        }
+        // dirt inside the bed is not an obstacle but still has to go before the bed can be built
+        assertTrue(plan.toClear().containsAll(plan.obstacles()));
+        assertTrue(plan.toClear().stream().anyMatch(c -> c.role() == BedCell.Role.TOP && c.blocked()));
+        assertTrue(plan.toClear().stream().allMatch(c -> c.blocked() && c.role() != BedCell.Role.SUBGRADE));
+    }
+
+    @Test
+    void noObstaclesInAirOrOnTracks() {
+        TrackPath path = new LinePath(new Vec3d(0, 10, 0.5), new Vec3d(8, 13, 0.5));
+        assertTrue(BedPlanner.plan(path, settings(3, 0), WorldProbe.ALL_AIR).obstacles().isEmpty());
+        WorldProbe tracks = (x, y, z) -> y >= 10 ? WorldProbe.Kind.TRACK : WorldProbe.Kind.SOLID;
+        assertTrue(BedPlanner.plan(path, settings(3, 0), tracks).obstacles().isEmpty());
+    }
+
+    @Test
+    void flatTrackObstacleOnlyInTrackBlock() {
+        TrackPath path = new LinePath(new Vec3d(0, 64, 0.5), new Vec3d(4, 64, 0.5));
+        WorldProbe world = (x, y, z) -> WorldProbe.Kind.SOLID;
+        BedPlan plan = BedPlanner.plan(path, settings(1, 0), world);
+        assertFalse(plan.obstacles().isEmpty());
+        plan.obstacles().forEach(o -> assertEquals(64, o.y(), o.toString()));
+    }
+
     private static HeightField denseField(TrackPath path, BedSettings s) {
         HeightField f = new HeightField();
         int n = 4000;

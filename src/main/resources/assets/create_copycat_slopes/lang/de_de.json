@@ -82,5 +82,12 @@
   "create_copycat_slopes.gui.weight": "Anteil in Prozent",
   "create_copycat_slopes.gui.weight.tooltip": "Anteil in Prozent (0 bis 100). Regler ziehen oder Zahl eintippen. Shift beim Ziehen: 1er-Schritte. Die Summe muss nicht 100 sein, die Anteile werden im Verhältnis verrechnet.",
   "create_copycat_slopes.gui.needs_parallel": "Nur aktiv, wenn Parallel an ist",
-  "create_copycat_slopes.gui.needs_subgrade": "Nur aktiv, wenn Unterbau auffüllen an ist"
+  "create_copycat_slopes.gui.needs_subgrade": "Nur aktiv, wenn Unterbau auffüllen an ist",
+  "create_copycat_slopes.gui.clear_obstacles": "%s Störblöcke entfernen",
+  "create_copycat_slopes.gui.clear_obstacles.tooltip": "Baut die Blöcke ab, die dem Bett im Weg sind, z. B. Erde von einem Roller: rot = steht in einer Bett-Zelle (die Schematicannon lässt sie je nach Modus stehen), lila = steht zwischen Bett und Schienen (die Schematic enthält keine Luft und würde sie nie entfernen). Gleise, Blöcke mit Inhalt (Truhen usw.) und geschützte Blöcke bleiben stehen. Im Überlebensmodus landen die Drops in deinem Inventar.",
+  "create_copycat_slopes.gui.demand.obstacles": "%s Störblöcke über dem Bett (lila)",
+  "create_copycat_slopes.message.cleared_obstacles": "%s Störblöcke unter dem Gleis entfernt. Jetzt die Schematic bauen lassen.",
+  "create_copycat_slopes.message.cleared_obstacles_skipped": "%s Störblöcke entfernt, %s nicht (Gleis, Block mit Inhalt, unzerstörbar oder geschützt)",
+  "create_copycat_slopes.message.clear_nothing": "Unter dem Gleis ist nichts im Weg",
+  "create_copycat_slopes.message.clear_denied": "Du darfst hier keine Blöcke abbauen"
 }

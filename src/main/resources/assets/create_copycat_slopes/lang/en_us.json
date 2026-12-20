@@ -82,5 +82,12 @@
   "create_copycat_slopes.gui.weight": "Share in percent",
   "create_copycat_slopes.gui.weight.tooltip": "Share in percent (0 to 100). Drag the slider or type a number. Hold Shift while dragging for steps of 1. The sum does not have to be 100, shares are used in proportion.",
   "create_copycat_slopes.gui.needs_parallel": "Only active when Parallel is on",
-  "create_copycat_slopes.gui.needs_subgrade": "Only active when Fill subgrade is on"
+  "create_copycat_slopes.gui.needs_subgrade": "Only active when Fill subgrade is on",
+  "create_copycat_slopes.gui.clear_obstacles": "Remove %s obstacles",
+  "create_copycat_slopes.gui.clear_obstacles.tooltip": "Breaks the blocks in the way of the bed, e.g. dirt left by a roller: red = inside a bed cell (depending on its mode the Schematicannon leaves it standing), purple = between bed and rails (the schematic contains no air and would never remove it). Tracks, blocks with contents (chests etc.) and protected blocks stay. In survival the drops go to your inventory.",
+  "create_copycat_slopes.gui.demand.obstacles": "%s obstacles above the bed (purple)",
+  "create_copycat_slopes.message.cleared_obstacles": "Removed %s obstacles below the track. Now build the schematic.",
+  "create_copycat_slopes.message.cleared_obstacles_skipped": "Removed %s obstacles, %s stayed (track, block with contents, unbreakable or protected)",
+  "create_copycat_slopes.message.clear_nothing": "Nothing is in the way below the track",
+  "create_copycat_slopes.message.clear_denied": "You may not break blocks here"
 }

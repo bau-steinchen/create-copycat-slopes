@@ -11,6 +11,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
@@ -22,6 +23,8 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 @EventBusSubscriber(modid = CopycatSlopes.MOD_ID, value = Dist.CLIENT)
 public final class GhostRenderer {
     private static final int MAX_BOXES = 6000;
+    /** Purple: a block between bed and rails that the planner can remove. */
+    public static final float[] OBSTACLE = {0.85f, 0.3f, 1f, 1f};
 
     private GhostRenderer() {}
 
@@ -50,6 +53,12 @@ public final class GhostRenderer {
             AABB box = new AABB(p.pos().getX(), p.pos().getY(), p.pos().getZ(), p.pos().getX() + 1,
                     p.pos().getY() + p.cell().layers() / 8d, p.pos().getZ() + 1).deflate(0.002);
             LevelRenderer.renderLineBox(ps, lines, box, c[0], c[1], c[2], c[3]);
+        }
+        for (BedCell c : preview.plan().obstacles()) {
+            if (n++ > MAX_BOXES) break;
+            if (new BlockPos(c.x(), c.y(), c.z()).distToCenterSqr(cam) > 96 * 96) continue;
+            LevelRenderer.renderLineBox(ps, lines, new AABB(c.x(), c.y(), c.z(), c.x() + 1, c.y() + 1, c.z() + 1).inflate(0.004),
+                    OBSTACLE[0], OBSTACLE[1], OBSTACLE[2], OBSTACLE[3]);
         }
         buffers.endBatch(RenderType.lines());
         ps.popPose();

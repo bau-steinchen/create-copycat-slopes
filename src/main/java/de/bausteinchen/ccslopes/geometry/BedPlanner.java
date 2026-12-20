@@ -12,6 +12,8 @@ public final class BedPlanner {
     private static final double EPS = 1e-6;
     /** How far the height may be moved to make an end column a full block (in blocks). */
     static final double END_SNAP = 0.25;
+    /** Height of sleepers and rails above the sleeper underside (in blocks); blocks reaching into it are in the way. */
+    static final double RAIL_HEIGHT = 0.25;
 
     private BedPlanner() {}
 
@@ -26,6 +28,8 @@ public final class BedPlanner {
     public static BedPlan plan(TrackPath path, BedSettings settings, WorldProbe world) {
         HeightField field = CurveSampler.sample(path, settings);
         List<BedCell> cells = new ArrayList<>();
+        List<BedCell> obstacles = new ArrayList<>();
+        double clearance = settings.clearancePx() / 16d;
         int ungrounded = 0;
 
         Vec3d start = path.position(0), end = path.position(1);
@@ -52,6 +56,13 @@ public final class BedPlanner {
                 topY = base - 1;
                 topLayers = 8;
             }
+
+            // Everything solid between the bed top and the rails is in the way, e.g. dirt a roller paved before.
+            // Tracks are left alone; whether a block may really be removed is decided by the server.
+            int railTop = (int) Math.floor(c.minY + clearance + RAIL_HEIGHT + EPS);
+            for (int y = topY + 1; y <= railTop; y++)
+                if (world.probe(c.x, y, c.z) == WorldProbe.Kind.SOLID)
+                    obstacles.add(new BedCell(c.x, y, c.z, 8, BedCell.Role.OBSTACLE, c.t, c.lateral, true, false));
 
             int lowest = Integer.MAX_VALUE;
             for (int i = 0; i <= settings.bedDepth(); i++) {
@@ -86,8 +97,9 @@ public final class BedPlanner {
         }
 
         cells.sort(ORDER);
+        obstacles.sort(ORDER);
         Vec3d a = path.position(0), b = path.position(1);
-        return new BedPlan(cells, path.length(), b.y() - a.y(), a.horizontalDistance(b), ungrounded);
+        return new BedPlan(cells, obstacles, path.length(), b.y() - a.y(), a.horizontalDistance(b), ungrounded);
     }
 
     private static Vec3d horizontal(Vec3d v) {
