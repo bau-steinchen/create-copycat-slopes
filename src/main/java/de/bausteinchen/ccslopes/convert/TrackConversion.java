@@ -1,0 +1,112 @@
+package de.bausteinchen.ccslopes.convert;
+
+import java.util.BitSet;
+
+import org.jetbrains.annotations.Nullable;
+
+import com.simibubi.create.content.trains.track.BezierConnection;
+import com.simibubi.create.content.trains.track.TrackBlockEntity;
+import com.simibubi.create.content.trains.track.TrackMaterial;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+
+/** Converts curves piece by piece to another track material. The track graph is never touched. */
+public final class TrackConversion {
+    /** Key inside a saved {@link BezierConnection}. */
+    public static final String NBT_KEY = "ccslopes_conversion";
+
+    /** Track types of Steam 'n' Rails, by id because that mod is optional. Universal (phantom) fits standard gauge. */
+    private static final ResourceLocation UNIVERSAL = ResourceLocation.fromNamespaceAndPath("railways", "universal");
+    private static final ResourceLocation MONORAIL = ResourceLocation.fromNamespaceAndPath("railways", "monorail");
+
+    private TrackConversion() {}
+
+    /**
+     * Converts the given segments of the curve from {@code from} to {@code to}, always in whole groups of two. Once
+     * every group is converted, the curve simply gets the new material.
+     *
+     * @param segments segment indices from 0, counted from {@code from}
+     * @return number of newly converted groups, which is the number of track items this costs. 0 if nothing changed,
+     *         also when an end is not loaded, the gauges differ or the curve is being converted to another material.
+     */
+    public static int convertSegments(ServerLevel level, BlockPos from, BlockPos to, TrackMaterial target, BitSet segments) {
+        BezierConnection curve = curve(level, from, to);
+        BezierConnection opposite = curve(level, to, from);
+        if (curve == null || opposite == null || !canConvert(curve.getMaterial(), target))
+            return 0;
+
+        String targetId = target.id.toString();
+        PartialConversion before = PartiallyConverted.of(curve).ccslopes$getConversion();
+        if (before == null)
+            before = PartialConversion.start(targetId, curve.getTrackItemCost());
+        else if (!before.target().equals(targetId))
+            return 0;
+
+        PartialConversion after = before.with(
+                PartialConversion.groupsOfSegments(segments, curve.getSegmentCount(), curve.isPrimary()));
+        int added = after.convertedCount() - before.convertedCount();
+        if (added == 0 && !after.isComplete())
+            return 0;
+
+        for (BezierConnection end : new BezierConnection[] { curve, opposite }) {
+            if (after.isComplete())
+                end.setMaterial(target); // also clears the partial state
+            else
+                PartiallyConverted.of(end).ccslopes$setConversion(after);
+        }
+        ((TrackBlockEntity) level.getBlockEntity(from)).notifyUpdate();
+        ((TrackBlockEntity) level.getBlockEntity(to)).notifyUpdate();
+        return added;
+    }
+
+    @Nullable
+    private static BezierConnection curve(ServerLevel level, BlockPos from, BlockPos to) {
+        if (!level.isLoaded(from) || !(level.getBlockEntity(from) instanceof TrackBlockEntity be))
+            return null;
+        return be.getConnections().get(to);
+    }
+
+    /** True if a curve can consist of both materials: two different ones with the same gauge and normal rails. */
+    public static boolean canConvert(TrackMaterial from, TrackMaterial to) {
+        ResourceLocation gauge = gauge(from);
+        return from != to && gauge.equals(gauge(to)) && !gauge.equals(MONORAIL);
+    }
+
+    private static ResourceLocation gauge(TrackMaterial material) {
+        ResourceLocation type = material.trackType.id;
+        return type.equals(UNIVERSAL) ? TrackMaterial.TrackType.STANDARD.id : type;
+    }
+
+    /** The material a curve is being converted to, or null if it has no conversion in progress. */
+    @Nullable
+    public static TrackMaterial targetOf(@Nullable PartialConversion conversion) {
+        if (conversion == null)
+            return null;
+        ResourceLocation id = ResourceLocation.tryParse(conversion.target());
+        return id == null ? null : TrackMaterial.ALL.get(id);
+    }
+
+    public static CompoundTag save(PartialConversion conversion) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("Target", conversion.target());
+        tag.putInt("Groups", conversion.groups());
+        tag.putLongArray("Converted", conversion.toBits());
+        return tag;
+    }
+
+    /** Reads the state from a saved curve; null if there is none, it is broken or its material does not exist. */
+    @Nullable
+    public static PartialConversion load(CompoundTag curveTag, TrackMaterial curveMaterial) {
+        if (!curveTag.contains(NBT_KEY, Tag.TAG_COMPOUND))
+            return null;
+        CompoundTag tag = curveTag.getCompound(NBT_KEY);
+        PartialConversion conversion = PartialConversion
+                .load(tag.getString("Target"), tag.getInt("Groups"), tag.getLongArray("Converted")).orElse(null);
+        TrackMaterial target = targetOf(conversion);
+        return target != null && canConvert(curveMaterial, target) ? conversion : null;
+    }
+}
