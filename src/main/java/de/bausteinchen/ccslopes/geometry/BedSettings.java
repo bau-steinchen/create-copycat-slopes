@@ -12,12 +12,20 @@ public record BedSettings(
         int bedDepth,          // 0..8 full blocks below the top cell
         int clearancePx,       // 0..4 pixels kept free below the sleepers
         boolean subgrade,
-        int subgradeDepth      // 1..32
+        int subgradeDepth,     // 1..32
+        boolean halfLayers     // copycat half layers on slopes: two heights per block
 ) {
+    /** Settings without half layers. */
+    public BedSettings(int bedWidth, int bedOffset, boolean parallel, int spacing, int parallelCount, Side side,
+                       boolean fillGap, int bedDepth, int clearancePx, boolean subgrade, int subgradeDepth) {
+        this(bedWidth, bedOffset, parallel, spacing, parallelCount, side, fillGap, bedDepth, clearancePx, subgrade,
+                subgradeDepth, false);
+    }
+
     public enum Side { LEFT, RIGHT, BOTH }
 
     public static BedSettings defaults() {
-        return new BedSettings(3, 0, false, 4, 1, Side.RIGHT, true, 1, 0, false, 8);
+        return new BedSettings(3, 0, false, 4, 1, Side.RIGHT, true, 1, 0, false, 8, false);
     }
 
     /** Lateral centre offsets (in blocks, positive = right) of all tracks, main track first. */
