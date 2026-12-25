@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.0.5](https://github.com/bau-steinchen/create-copycat-slopes/compare/v0.0.4...v0.0.5) (2026-12-25)
+
+
+### Features
+
+* **compat:** keep Create rollers from tearing down copycat track beds ([#15](https://github.com/bau-steinchen/create-copycat-slopes/issues/15)) ([4f69996](https://github.com/bau-steinchen/create-copycat-slopes/commit/4f69996a84788bbf4e164a10d57e8b674ba3d742))
+* **convert:** let curves be converted to another track material piece by piece ([#20](https://github.com/bau-steinchen/create-copycat-slopes/issues/20)) ([612dd18](https://github.com/bau-steinchen/create-copycat-slopes/commit/612dd18db5d5252868f4fb5e903d608b5560fbf1))
+
+
+### Bug Fixes
+
+* **compat:** let rollers in fill mode work on slopes ([#17](https://github.com/bau-steinchen/create-copycat-slopes/issues/17)) ([488208b](https://github.com/bau-steinchen/create-copycat-slopes/commit/488208ba23ea72e29a8d902527550da5f2eb0b1e))
+
 ## [0.0.4](https://github.com/bau-steinchen/create-copycat-slopes/compare/v0.0.3...v0.0.4) (2026-12-13)
 
 
