@@ -1,27 +1,14 @@
 package de.bausteinchen.ccslopes.roller;
 
-import com.simibubi.create.content.contraptions.actors.roller.RollerBlock;
 import com.simibubi.create.content.contraptions.behaviour.MovementContext;
 import com.simibubi.create.content.decoration.copycat.CopycatBlock;
-import com.simibubi.create.content.trains.bogey.StandardBogeyBlock;
-import com.simibubi.create.content.trains.entity.Carriage;
-import com.simibubi.create.content.trains.entity.CarriageBogey;
-import com.simibubi.create.content.trains.entity.CarriageContraptionEntity;
-import com.simibubi.create.content.trains.entity.Train;
-import com.simibubi.create.content.trains.entity.TravellingPoint;
 import com.simibubi.create.content.trains.graph.TrackEdge;
-import com.simibubi.create.content.trains.graph.TrackGraph;
 import com.simibubi.create.content.trains.track.BezierConnection;
 
 import de.bausteinchen.ccslopes.CCSConfig;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo;
-import net.minecraft.world.phys.Vec3;
 
 /**
  * Keeps Create's mechanical rollers from tearing down copycat track beds. Used by the roller mixins; what is
@@ -82,66 +69,11 @@ public final class RollerProtection {
     }
 
     /**
-     * True if the track right under the roller is sloped. Walks the same piece of track the roller paves
+     * True if the track right under the roller is sloped. Looks at the same piece of track the roller paves
      * (see Create's {@code RollerMovementBehaviour#createHeightProfileForTracks}). False when the roller is not
      * on a train or the train has no graph.
      */
     public static boolean isOnSlope(MovementContext context) {
-        if (context.contraption == null)
-            return false;
-        if (!(context.contraption.entity instanceof CarriageContraptionEntity cce))
-            return false;
-        Carriage carriage = cce.getCarriage();
-        if (carriage == null)
-            return false;
-        Train train = carriage.train;
-        if (train == null || train.graph == null)
-            return false;
-
-        CarriageBogey mainBogey = carriage.bogeys.getFirst();
-        if (mainBogey == null)
-            return false;
-        TravellingPoint point = mainBogey.trailing();
-        if (point == null || point.edge == null)
-            return false;
-
-        SlopeScout scout = new SlopeScout();
-        scout.node1 = point.node1;
-        scout.node2 = point.node2;
-        scout.edge = point.edge;
-        scout.position = point.position;
-
-        Axis axis = Axis.X;
-        StructureBlockInfo info = context.contraption.getBlocks().get(BlockPos.ZERO);
-        if (info != null && info.state().hasProperty(StandardBogeyBlock.AXIS))
-            axis = info.state().getValue(StandardBogeyBlock.AXIS);
-
-        Direction orientation = cce.getInitialOrientation();
-        Direction rollerFacing = context.state.getValue(RollerBlock.FACING);
-        int step = orientation.getAxisDirection().getStep();
-        double lengthWiseOffset = axis.choose(-context.localPos.getX(), 0, context.localPos.getZ()) * step - 1;
-        if (rollerFacing == orientation.getClockWise())
-            lengthWiseOffset += 1;
-
-        TravellingPoint.ITrackSelector steering = scout.steer(TravellingPoint.SteerDirection.NONE, new Vec3(0, 1, 0));
-        TrackGraph graph = train.graph;
-        scout.travel(graph, lengthWiseOffset + 1, steering);
-        scout.recording = true;
-        scout.travel(graph, 2, steering);
-        return scout.sloped;
-    }
-
-    /** Travelling point that remembers whether it passed over a sloped edge. */
-    private static final class SlopeScout extends TravellingPoint {
-        boolean recording;
-        boolean sloped;
-
-        @Override
-        protected Double edgeTraversedFrom(TrackGraph graph, boolean forward, IEdgePointListener edgePointListener,
-                ITurnListener turnListener, double prevPos, double totalDistance) {
-            if (recording && !edge.isInterDimensional() && isSloped(edge))
-                sloped = true;
-            return super.edgeTraversedFrom(graph, forward, edgePointListener, turnListener, prevPos, totalDistance);
-        }
+        return RollerTrack.pieces(context, 0, 2).stream().anyMatch(piece -> isSloped(piece.edge()));
     }
 }

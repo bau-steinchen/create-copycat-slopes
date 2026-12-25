@@ -34,6 +34,19 @@ of a track bed. This mod keeps rollers away from them (server config `rollerGuar
 * `COPYCATS`: a roller never breaks a copycat block (Create's or Copycats+), on any track.
 * `BOTH`: both of the above. `OFF`: rollers work as in Create.
 
+## Replacing curves bit by bit
+
+With [Steam 'n' Rails](https://github.com/Porters-of-Railways/Railway-1.21.1) installed, its roller mode "Replace Tracks"
+converts curves and slopes only below the roller, instead of the whole curve at once. Build a line from phantom tracks,
+put the new track into the filter of a roller on a train and a stock of it into a chest on the same carriage, and drive:
+the track appears under the train.
+
+* Each block of curve costs one track, the same total as building the curve.
+* If the tracks run out, the train keeps going and the rest of the curve stays as it is. A second run fills the gaps.
+* A started curve can only be finished with the same track. Breaking it gives back both kinds.
+* Old and new track need the same gauge, otherwise Steam 'n' Rails converts the whole curve as before.
+* Server config `piecewiseTrackReplace` (default `true`) turns this off.
+
 ## Building
 
 ```
