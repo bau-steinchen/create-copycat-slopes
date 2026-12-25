@@ -22,6 +22,11 @@ with a stored seed ("Reroll" picks a new one), so the cannon builds exactly what
 "Create schematic" writes `schematics/uploaded/<player>/<name>.nbt` on the server (plus a copy in the client's
 `schematics/` folder) and gives a deployed schematic item anchored at the bed's lower corner.
 
+The schematic never contains air, so blocks already standing in the way (for example dirt a roller paved
+under the slope) would stay. The preview marks them: red inside a bed cell, purple between bed and rails.
+"Remove N obstacles" in the top left corner of the preview breaks them before building. Tracks, blocks with
+contents and protected blocks are left alone; in survival the drops go to the player's inventory.
+
 ## Roller guard
 
 Create's mechanical roller on a train paves in full blocks and slabs, so it would tear down the copycat layers

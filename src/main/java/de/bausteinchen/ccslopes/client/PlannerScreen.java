@@ -68,7 +68,7 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
     private IntSlider spacingSlider, countSlider, subgradeDepthSlider;
     private CycleButton<BedSettings.Side> sideButton;
     private CycleButton<Boolean> fillGapButton;
-    private Button generateButton, saveButton;
+    private Button generateButton, saveButton, clearButton;
     private final IntSlider[] weightSliders = new IntSlider[PlannerSettings.SLOTS];
     private final EditBox[] weightBoxes = new EditBox[PlannerSettings.SLOTS];
     private boolean syncingBoxes;
@@ -157,6 +157,10 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
         saveButton = addRenderableWidget(Button.builder(tr("gui.save"), b -> saveLocally())
                 .bounds(l + 176, t + INV_Y + 36, 148, 16).build());
         saveButton.setTooltipDelay(TOOLTIP_DELAY);
+        // Sits in the top left corner of the preview and only shows up when something is in the way.
+        clearButton = addRenderableWidget(Button.builder(Component.empty(), b -> clearObstacles())
+                .bounds(l + 8, t + PREVIEW_TOP + 2, 60, 12).build());
+        tip(clearButton, "gui.clear_obstacles");
         nameBox.setResponder(text -> updateWidgetStates());
 
         updateWidgetStates();
@@ -211,6 +215,15 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
             weightSliders[i].active = settings.hasMaterial(i);
             weightSliders[i].set(settings.weights().get(i));
             syncBox(i);
+        }
+        if (clearButton != null) {
+            int obstacles = result == null ? 0 : result.plan().toClear().size();
+            clearButton.visible = obstacles > 0;
+            if (obstacles > 0) {
+                Component label = tr("gui.clear_obstacles", obstacles);
+                clearButton.setMessage(label);
+                clearButton.setWidth(font.width(label) + 10);
+            }
         }
         if (generateButton != null) {
             int max = CCSConfig.maxBlocks();
@@ -396,6 +409,19 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
         PacketDistributor.sendToServer(new CCSNetwork.Generate(menu.target, settings, nameBox.getValue()));
     }
 
+    /** Lets the server remove the blocks in the way of the bed, then looks at the world again. */
+    private void clearObstacles() {
+        if (dirtyTicks >= 0) {
+            dirtyTicks = -1;
+            recompute();
+        }
+        if (result == null || result.plan().toClear().isEmpty())
+            return;
+        PacketDistributor.sendToServer(new CCSNetwork.ClearObstacles(menu.target, settings));
+        // the block updates need a moment to come back from the server
+        dirtyTicks = 10;
+    }
+
     /** Writes the previewed bed into the player's own schematics folder; the menu stays open. */
     private void saveLocally() {
         if (dirtyTicks >= 0) {
@@ -452,6 +478,8 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
                 }
             return true;
         }
+        if (clearButton.visible && clearButton.isMouseOver(mx, my))
+            return super.mouseClicked(mx, my, button);
         // preview toggles
         if (toggleAt(mx, my, 0)) { preview.showTrack = !preview.showTrack; return true; }
         if (toggleAt(mx, my, 1)) { preview.showContext = !preview.showContext; return true; }
@@ -700,6 +728,9 @@ public class PlannerScreen extends AbstractContainerScreen<PlannerMenu> {
         long blocked = result.plan().blockedCount();
         if (blocked > 0)
             tip.add(tr("gui.demand.blocked", blocked).withStyle(ChatFormatting.RED));
+        int obstacles = result.plan().obstacles().size();
+        if (obstacles > 0)
+            tip.add(tr("gui.demand.obstacles", obstacles).withStyle(ChatFormatting.LIGHT_PURPLE));
         return tip;
     }
 }

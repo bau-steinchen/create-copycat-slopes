@@ -15,7 +15,12 @@ public record BedCell(int x, int y, int z, int layers, Role role, double t, doub
         /** Full blocks of the bed below the top cell. */
         BED,
         /** Optional filler under the bed down to solid ground. */
-        SUBGRADE
+        SUBGRADE,
+        /**
+         * Not part of the bed: a solid block already standing between the bed and the rails (for example dirt a
+         * roller paved there). It would stick out of the finished bed, so the planner offers to remove it.
+         */
+        OBSTACLE
     }
 
     public boolean isFull() { return layers >= 8; }

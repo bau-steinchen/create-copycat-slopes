@@ -1,6 +1,7 @@
 package de.bausteinchen.ccslopes.client;
 
 import com.mojang.blaze3d.platform.Lighting;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -22,6 +23,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import org.lwjgl.opengl.GL11;
 
 /**
  * The rotatable 3D preview inside the planner menu. Blocks are drawn with their material model, copycat layers
@@ -110,12 +112,17 @@ public class PreviewRenderer {
             LevelRenderer.renderLineBox(ps, lines, new AABB(pos.getX(), pos.getY(), pos.getZ(), pos.getX() + 1,
                     pos.getY() + c.layers() / 8d, pos.getZ() + 1).inflate(0.01), col[0], col[1], col[2], 1);
         }
+        for (BedCell c : result.plan().obstacles())
+            LevelRenderer.renderLineBox(ps, lines, new AABB(c.x(), c.y(), c.z(), c.x() + 1, c.y() + 1, c.z() + 1).inflate(0.01),
+                    GhostRenderer.OBSTACLE[0], GhostRenderer.OBSTACLE[1], GhostRenderer.OBSTACLE[2], 1);
         if (showTrack && path != null)
             drawTrack(ps, lines, path, trackCentres);
         buffers.endBatch(RenderType.lines());
 
         ps.popPose();
         g.disableScissor();
+        // The blocks were drawn far in front of the GUI; without this they would hide buttons drawn on the preview.
+        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
         Lighting.setupFor3DItems();
     }
 
