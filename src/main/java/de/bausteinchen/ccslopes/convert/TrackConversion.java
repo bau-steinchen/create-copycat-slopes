@@ -1,6 +1,7 @@
 package de.bausteinchen.ccslopes.convert;
 
 import java.util.BitSet;
+import java.util.function.ObjIntConsumer;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -14,7 +15,8 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 
-/** Converts curves piece by piece to another track material. The track graph is never touched. */
+/** Converts curves piece by piece to another track material. The track graph only gets to know the new material, once all
+ * of a curve has it. */
 public final class TrackConversion {
     /** Key inside a saved {@link BezierConnection}. */
     public static final String NBT_KEY = "ccslopes_conversion";
@@ -73,13 +75,16 @@ public final class TrackConversion {
             else
                 PartiallyConverted.of(end).ccslopes$setConversion(after);
         }
+        if (after.isComplete())
+            TrackEdges.curveReplaced(level, curve);
         ((TrackBlockEntity) level.getBlockEntity(from)).notifyUpdate();
         ((TrackBlockEntity) level.getBlockEntity(to)).notifyUpdate();
         return added;
     }
 
+    /** The curve as seen from {@code from}, or null if it is not there or not loaded. */
     @Nullable
-    private static BezierConnection curve(ServerLevel level, BlockPos from, BlockPos to) {
+    public static BezierConnection curve(ServerLevel level, BlockPos from, BlockPos to) {
         if (!level.isLoaded(from) || !(level.getBlockEntity(from) instanceof TrackBlockEntity be))
             return null;
         return be.getConnections().get(to);
@@ -108,6 +113,18 @@ public final class TrackConversion {
             return null;
         ResourceLocation id = ResourceLocation.tryParse(conversion.target());
         return id == null ? null : TrackMaterial.ALL.get(id);
+    }
+
+    /** The track items a curve consists of: of its own material, and of the new one if it is partly converted. */
+    public static void forEachItem(BezierConnection curve, ObjIntConsumer<TrackMaterial> items) {
+        PartialConversion conversion = PartiallyConverted.of(curve).ccslopes$getConversion();
+        TrackMaterial target = targetOf(conversion);
+        if (target == null) {
+            items.accept(curve.getMaterial(), curve.getTrackItemCost());
+            return;
+        }
+        items.accept(curve.getMaterial(), conversion.remainingCount());
+        items.accept(target, conversion.convertedCount());
     }
 
     public static CompoundTag save(PartialConversion conversion) {

@@ -17,6 +17,10 @@ config="${mod_id}.mixins.json"
 [[mixins]]
 config="${mod_id}.railways.mixins.json"
 
+# For the GameTests, does nothing outside the development environment
+[[mixins]]
+config="${mod_id}.gametest.mixins.json"
+
 [[dependencies.${mod_id}]]
     modId="neoforge"
     type="required"

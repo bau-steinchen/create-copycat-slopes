@@ -1,6 +1,7 @@
 package de.bausteinchen.ccslopes.roller;
 
 import java.util.List;
+import java.util.Objects;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -9,19 +10,23 @@ import com.simibubi.create.content.contraptions.behaviour.MovementContext;
 import com.simibubi.create.content.logistics.filter.FilterItemStack;
 import com.simibubi.create.content.trains.graph.TrackEdge;
 import com.simibubi.create.content.trains.track.BezierConnection;
+import com.simibubi.create.content.trains.track.ITrackBlock;
 import com.simibubi.create.content.trains.track.TrackMaterial;
 import com.simibubi.create.foundation.item.ItemHelper;
 
 import de.bausteinchen.ccslopes.convert.TrackConversion;
+import de.bausteinchen.ccslopes.convert.TrackEdges;
+import de.bausteinchen.ccslopes.convert.TrackSwap;
 import de.bausteinchen.ccslopes.geometry.Vec3d;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.items.IItemHandler;
 
-/** Converts the piece of curve below a roller on a train, paid from the storage of its carriage. */
-public final class CurveReplacer {
+/** Replaces the track below a roller on a train, paid from the storage of its carriage. */
+public final class TrackReplacer {
     /** Where the roller last touched the track, in the roller's own saved data. */
     private static final String LAST_CONTACT = "ccslopes_last_contact";
     /** Track to look at behind and ahead of the roller: the longest gap plus some room for bends and bogeys. */
@@ -30,10 +35,15 @@ public final class CurveReplacer {
     /** How far a roller may be off the track, for curves where the carriage cuts the corner. */
     private static final double MAX_OFFSET = 3;
 
-    private CurveReplacer() {}
+    private TrackReplacer() {}
 
-    /** To be called whenever the roller has moved on by about a block or more. */
-    public static void replaceBelow(MovementContext context, TrackMaterial target) {
+    /**
+     * To be called whenever the roller has moved on by about a block or more.
+     *
+     * @param curves   convert curves piece by piece
+     * @param straight replace track blocks, see {@link TrackSwap}
+     */
+    public static void replaceBelow(MovementContext context, TrackMaterial target, boolean curves, boolean straight) {
         if (!(context.world instanceof ServerLevel level) || context.position == null)
             return;
         List<RollerTrack.Piece> pieces = RollerTrack.pieces(context, REACH, REACH);
@@ -54,7 +64,7 @@ public final class CurveReplacer {
         double sideways = Math.abs(alongX ? context.localPos.getZ() : context.localPos.getX());
         RollerPath.Sample contact = path.closest(vec(context.position), sideways + MAX_OFFSET);
         Vec3d last = lastContact(context.data);
-        // A train has no graph for a moment while straight track is being replaced. The last contact stays, so the next
+        // A train has no graph for a moment while Steam 'n' Rails replaces straight track. The last contact stays, so the next
         // visit catches up; if the train is somewhere else by then, the path sees that as a jump.
         if (contact == null)
             return;
@@ -68,9 +78,23 @@ public final class CurveReplacer {
             end = start + 1;
             while (end < passed.size() && pieces.get(passed.get(end).piece()).edge() == edge)
                 end++;
-            if (edge.isTurn())
+            if (!edge.isTurn() && straight)
+                passed.subList(start, end).stream().map(sample -> TrackEdges.trackAt(level, edge, sample.t()))
+                        .filter(Objects::nonNull).distinct().forEach(pos -> replaceBlock(context, level, pos, target));
+            else if (edge.isTurn() && curves)
                 convert(context, level, edge.getTurn(), passed.subList(start, end), target);
         }
+    }
+
+    /** Replaces one track block if that is possible without interrupting the line and there is a track to pay with. */
+    public static void replaceBlock(MovementContext context, ServerLevel level, BlockPos pos, TrackMaterial target) {
+        if (!TrackSwap.isPossible(level, pos, target.getBlock()) || take(context, 1) == 0)
+            return;
+        TrackMaterial replaced = ((ITrackBlock) level.getBlockState(pos).getBlock()).getMaterial();
+        if (TrackSwap.swap(level, pos, target.getBlock()))
+            ReplacedTracks.giveBack(context, replaced, 1);
+        else
+            ReplacedTracks.store(context, target, 1); // not used after all
     }
 
     /** The graph has its own copy of the curve that starts at the same end, but the state is on the one in the world. */
@@ -79,8 +103,14 @@ public final class CurveReplacer {
         int count = turn.getSegmentCount();
         int[] segments = passed.stream()
                 .mapToInt(sample -> RollerPath.segmentAt(sample.t(), count, turn::getSegmentT)).distinct().toArray();
-        TrackConversion.convertSegments(level, turn.bePositions.getFirst(), turn.getKey(), target, segments,
-                needed -> take(context, needed));
+        BlockPos from = turn.bePositions.getFirst(), to = turn.getKey();
+        BezierConnection curve = TrackConversion.curve(level, from, to);
+        if (curve == null)
+            return;
+        // read first: a finished curve already has the new material
+        TrackMaterial replaced = curve.getMaterial();
+        int converted = TrackConversion.convertSegments(level, from, to, target, segments, needed -> take(context, needed));
+        ReplacedTracks.giveBack(context, replaced, converted);
     }
 
     /** Same source as Steam 'n' Rails: what matches the roller's filter in the storage of the carriage. */

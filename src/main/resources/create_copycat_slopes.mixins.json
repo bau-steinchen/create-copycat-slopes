@@ -6,8 +6,11 @@
   "mixins": [
     "BezierConnectionMixin",
     "BlockBreakingMovementBehaviourMixin",
+    "LevelChunkMixin",
     "RollerMovementBehaviourMixin",
-    "TrackBlockMixin"
+    "TrackBlockMixin",
+    "TrackEdgeAccessor",
+    "TrackSwapMixin"
   ],
   "client": [
     "client.BezierTrackVisualMixin",
