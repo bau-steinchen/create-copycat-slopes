@@ -14,7 +14,9 @@ import com.simibubi.create.content.trains.track.TrackMaterial;
 
 import de.bausteinchen.ccslopes.CCSConfig;
 import de.bausteinchen.ccslopes.convert.TrackConversion;
-import de.bausteinchen.ccslopes.roller.CurveReplacer;
+import de.bausteinchen.ccslopes.convert.TrackEdges;
+import de.bausteinchen.ccslopes.convert.TrackSwap;
+import de.bausteinchen.ccslopes.roller.TrackReplacer;
 import de.bausteinchen.ccslopes.roller.ReplacedTracks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -25,7 +27,7 @@ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 
 /**
  * The "Replace Tracks" roller mode of Steam 'n' Rails, narrowed to the piece of curve below the roller,
- * and with the old tracks going back into the train. Steam 'n' Rails
+ * without interrupting the line, and with the old tracks going back into the train. Steam 'n' Rails
  * is optional, so everything here is called from an optional mixin into its {@value #TARGET}.
  */
 public final class TrackReplaceHook {
@@ -34,6 +36,8 @@ public final class TrackReplaceHook {
 
     /** Set by {@link RailwaysMixinPlugin}: true only if both injections are in place. One alone would do harm. */
     static volatile boolean complete;
+    /** Set by {@link RailwaysMixinPlugin}: whether ordinary track blocks can be taken over from Steam 'n' Rails. */
+    static volatile boolean smooth;
     /** Set by {@link RailwaysMixinPlugin}: whether replaced blocks and whole curves can be given back. */
     static volatile boolean returnsBlocks, returnsCurves;
     /** Set by {@link RailwaysMixinPlugin}: this version seems to give back tracks itself, so we must not do it too. */
@@ -52,12 +56,16 @@ public final class TrackReplaceHook {
         }
         if (complete)
             LOGGER.info("Rollers replace curves piece by piece in the \"Replace Tracks\" mode of Steam 'n' Rails");
+        if (smooth)
+            LOGGER.info("Rollers replace straight track without interrupting the line in the \"Replace Tracks\" mode of Steam 'n' Rails");
         if (railwaysReturns)
-            LOGGER.info("Steam 'n' Rails seems to give back replaced tracks itself, returnReplacedTracks only covers curves replaced piece by piece");
+            LOGGER.info("Steam 'n' Rails seems to give back replaced tracks itself, returnReplacedTracks only covers what it does not replace itself");
 
         List<String> missing = new ArrayList<>();
         if (!complete)
             missing.add("piecewiseTrackReplace (curves are replaced as a whole)");
+        if (!smooth)
+            missing.add("smoothTrackReplace (trains may stop while straight track is replaced)");
         if (!returnsBlocks && !railwaysReturns)
             missing.add("returnReplacedTracks for straight track");
         if (!returnsCurves && !railwaysReturns)
@@ -68,6 +76,10 @@ public final class TrackReplaceHook {
 
     private static boolean active() {
         return complete && CCSConfig.piecewiseTrackReplace();
+    }
+
+    private static boolean smoothActive() {
+        return smooth && CCSConfig.smoothTrackReplace();
     }
 
     /**
@@ -91,8 +103,21 @@ public final class TrackReplaceHook {
      * missing from the track graph until the next tick, and the roller could not find it.
      */
     public static void beforePave(MovementContext context, BlockState newTrack) {
-        if (active() && newTrack.getBlock() instanceof ITrackBlock track)
-            CurveReplacer.replaceBelow(context, track.getMaterial());
+        if ((active() || smoothActive()) && newTrack.getBlock() instanceof ITrackBlock track)
+            TrackReplacer.replaceBelow(context, track.getMaterial(), active(), smoothActive());
+    }
+
+    /**
+     * Steam 'n' Rails looks at this block to see if it has to be replaced. Usually {@link #beforePave} was faster. If
+     * not, for example on another track beside the train, an ordinary block is replaced now, or stays if there are no
+     * tracks left. Either way Steam 'n' Rails is told that nothing is left to do.
+     */
+    public static BlockState stateToReplace(Level level, BlockPos pos, MovementContext context, BlockState newTrack) {
+        if (!smoothActive() || !(level instanceof ServerLevel server) || !(newTrack.getBlock() instanceof ITrackBlock track)
+                || !TrackSwap.isPossible(server, pos, newTrack.getBlock()))
+            return level.getBlockState(pos);
+        TrackReplacer.replaceBlock(context, server, pos, track.getMaterial());
+        return newTrack;
     }
 
     /**
@@ -117,5 +142,7 @@ public final class TrackReplaceHook {
         if (!railwaysReturns && !alreadyReturned)
             TrackConversion.forEachItem(curve, (material, count) -> ReplacedTracks.giveBack(context, material, count));
         curve.setMaterial(newMaterial);
+        if (context.world instanceof ServerLevel level)
+            TrackEdges.curveReplaced(level, curve);
     }
 }

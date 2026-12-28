@@ -11,6 +11,7 @@ public final class CCSConfig {
     public static final ModConfigSpec.EnumValue<RollerGuard> ROLLER_GUARD;
     public static final ModConfigSpec.BooleanValue PIECEWISE_TRACK_REPLACE;
     public static final ModConfigSpec.BooleanValue RETURN_REPLACED_TRACKS;
+    public static final ModConfigSpec.BooleanValue SMOOTH_TRACK_REPLACE;
 
     /** What the roller guard protects. */
     public enum RollerGuard {
@@ -46,6 +47,9 @@ public final class CCSConfig {
         RETURN_REPLACED_TRACKS = b.comment("Needs Steam 'n' Rails: rollers in its \"Replace Tracks\" mode put the old tracks into the storage of their carriage.",
                         "What does not fit is dropped at the roller. false: the old tracks are gone, as in Steam 'n' Rails.")
                 .define("returnReplacedTracks", true);
+        SMOOTH_TRACK_REPLACE = b.comment("Needs Steam 'n' Rails: rollers in its \"Replace Tracks\" mode replace straight track without interrupting the line,",
+                        "so trains do not stop or lose their destination. false: Steam 'n' Rails replaces straight track itself.")
+                .define("smoothTrackReplace", true);
         SPEC = b.build();
     }
 
@@ -57,4 +61,5 @@ public final class CCSConfig {
     public static RollerGuard rollerGuard() { return SPEC.isLoaded() ? ROLLER_GUARD.get() : RollerGuard.BOTH; }
     public static boolean piecewiseTrackReplace() { return !SPEC.isLoaded() || PIECEWISE_TRACK_REPLACE.get(); }
     public static boolean returnReplacedTracks() { return !SPEC.isLoaded() || RETURN_REPLACED_TRACKS.get(); }
+    public static boolean smoothTrackReplace() { return !SPEC.isLoaded() || SMOOTH_TRACK_REPLACE.get(); }
 }

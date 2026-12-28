@@ -22,8 +22,9 @@ public final class RailwaysMixinPlugin implements IMixinConfigPlugin {
     public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
         TrackReplaceHook.returnsBlocks = callsHandler(targetClass, "ccslopes$returnBlock");
         TrackReplaceHook.returnsCurves = callsHandler(targetClass, "ccslopes$returnCurve");
-        TrackReplaceHook.complete = callsHandler(targetClass, "ccslopes$materialToCompare")
-                && callsHandler(targetClass, "ccslopes$beforePave");
+        boolean runs = callsHandler(targetClass, "ccslopes$beforePave");
+        TrackReplaceHook.complete = runs && callsHandler(targetClass, "ccslopes$materialToCompare");
+        TrackReplaceHook.smooth = runs && callsHandler(targetClass, "ccslopes$stateToReplace");
     }
 
     private static boolean callsHandler(ClassNode targetClass, String handler) {
@@ -56,7 +57,7 @@ public final class RailwaysMixinPlugin implements IMixinConfigPlugin {
     @Override
     public List<String> getMixins() {
         // listed here and not in the config, so that Mixin does not warn about the missing class without Steam 'n' Rails
-        return LoadingModList.get().getModFileById("railways") == null ? List.of() : List.of("TrackReplacePaverMixin", "TrackReturnMixin");
+        return LoadingModList.get().getModFileById("railways") == null ? List.of() : List.of("TrackReplacePaverMixin", "TrackReturnMixin", "SmoothReplaceMixin");
     }
 
     @Override

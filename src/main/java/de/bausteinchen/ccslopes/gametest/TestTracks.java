@@ -24,10 +24,12 @@ import net.neoforged.neoforge.registries.RegisterEvent;
  */
 @EventBusSubscriber(modid = CopycatSlopes.MOD_ID, bus = EventBusSubscriber.Bus.MOD)
 final class TestTracks {
-    private static final ResourceLocation PHANTOM_ID = id("test_phantom");
+    private static final ResourceLocation PHANTOM_ID = id("test_phantom"), PLAIN_ID = id("test_plain");
 
     /** Like the phantom track of Steam 'n' Rails: an own block with the track type "railways:universal". */
     static TrackMaterial phantom;
+    /** Another track of the standard gauge with an own block. Unlike phantom track, Create alone lets trains run on it. */
+    static TrackMaterial plain;
     /** Another gauge. It has no block of its own, so only use it for checks on the material. */
     static TrackMaterial narrow;
 
@@ -38,21 +40,30 @@ final class TestTracks {
         if (FMLEnvironment.production)
             return;
         event.register(Registries.BLOCK, helper -> {
-            phantom = material("test_phantom", "universal",
+            phantom = material("test_phantom", railways("universal"),
                     () -> () -> (TrackBlock) BuiltInRegistries.BLOCK.get(PHANTOM_ID));
-            narrow = material("test_narrow", "narrow_gauge", () -> AllBlocks.TRACK);
+            narrow = material("test_narrow", railways("narrow_gauge"), () -> AllBlocks.TRACK);
+            plain = material("test_plain", TrackMaterial.TrackType.STANDARD,
+                    () -> () -> (TrackBlock) BuiltInRegistries.BLOCK.get(PLAIN_ID));
+            helper.register(PLAIN_ID, new TrackBlock(BlockBehaviour.Properties.of().noOcclusion(), plain));
             helper.register(PHANTOM_ID, new TrackBlock(BlockBehaviour.Properties.of().noOcclusion(), phantom));
         });
-        event.register(Registries.ITEM, helper -> helper.register(PHANTOM_ID,
-                new BlockItem(BuiltInRegistries.BLOCK.get(PHANTOM_ID), new Item.Properties())));
+        event.register(Registries.ITEM, helper -> {
+            for (ResourceLocation id : new ResourceLocation[] { PHANTOM_ID, PLAIN_ID })
+                helper.register(id, new BlockItem(BuiltInRegistries.BLOCK.get(id), new Item.Properties()));
+        });
     }
 
-    private static TrackMaterial material(String name, String railwaysType,
+    private static TrackMaterial material(String name, TrackMaterial.TrackType type,
             NonNullSupplier<NonNullSupplier<? extends TrackBlock>> block) {
         return TrackMaterialFactory.make(id(name)).lang(name).block(block)
                 .particle(ResourceLocation.withDefaultNamespace("block/glass")).noRecipeGen()
-                .trackType(new TrackMaterial.TrackType(ResourceLocation.fromNamespaceAndPath("railways", railwaysType), TrackBlock::new))
+                .trackType(type)
                 .defaultModels().build();
+    }
+
+    private static TrackMaterial.TrackType railways(String name) {
+        return new TrackMaterial.TrackType(ResourceLocation.fromNamespaceAndPath("railways", name), TrackBlock::new);
     }
 
     private static ResourceLocation id(String path) {

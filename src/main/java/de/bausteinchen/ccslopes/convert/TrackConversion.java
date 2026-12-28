@@ -15,7 +15,8 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 
-/** Converts curves piece by piece to another track material. The track graph is never touched. */
+/** Converts curves piece by piece to another track material. The track graph only gets to know the new material, once all
+ * of a curve has it. */
 public final class TrackConversion {
     /** Key inside a saved {@link BezierConnection}. */
     public static final String NBT_KEY = "ccslopes_conversion";
@@ -74,6 +75,8 @@ public final class TrackConversion {
             else
                 PartiallyConverted.of(end).ccslopes$setConversion(after);
         }
+        if (after.isComplete())
+            TrackEdges.curveReplaced(level, curve);
         ((TrackBlockEntity) level.getBlockEntity(from)).notifyUpdate();
         ((TrackBlockEntity) level.getBlockEntity(to)).notifyUpdate();
         return added;

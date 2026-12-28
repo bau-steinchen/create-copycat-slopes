@@ -16,7 +16,13 @@ public final class ReplacedTracks {
 
     /** Puts the tracks into the storage of the roller's carriage and drops what does not fit. */
     public static void giveBack(MovementContext context, TrackMaterial material, int count) {
-        if (!CCSConfig.returnReplacedTracks() || context.world.isClientSide)
+        if (CCSConfig.returnReplacedTracks())
+            store(context, material, count);
+    }
+
+    /** Same, but not optional. */
+    static void store(MovementContext context, TrackMaterial material, int count) {
+        if (context.world.isClientSide)
             return;
         for (int left = count; left > 0;) {
             ItemStack stack = material.asStack();
