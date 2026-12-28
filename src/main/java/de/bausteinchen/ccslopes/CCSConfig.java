@@ -2,13 +2,14 @@ package de.bausteinchen.ccslopes;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
 
-/** Server limits (synced to clients so the menu can show them) and the roller guard. */
+/** Server limits (synced to clients so the menu can show them) and what rollers may do. */
 public final class CCSConfig {
     public static final ModConfigSpec SPEC;
     public static final ModConfigSpec.IntValue MAX_BED_WIDTH;
     public static final ModConfigSpec.IntValue MAX_BLOCKS;
     public static final ModConfigSpec.IntValue MAX_REACH;
     public static final ModConfigSpec.EnumValue<RollerGuard> ROLLER_GUARD;
+    public static final ModConfigSpec.BooleanValue PIECEWISE_TRACK_REPLACE;
 
     /** What the roller guard protects. */
     public enum RollerGuard {
@@ -38,6 +39,9 @@ public final class CCSConfig {
                         "Rollers in Straight Fill or Wide Fill keep working (needed by Create Copycats Roller).",
                         "COPYCATS: rollers never break copycat blocks. BOTH: both. OFF: rollers work as in Create.")
                 .defineEnum("rollerGuard", RollerGuard.BOTH);
+        PIECEWISE_TRACK_REPLACE = b.comment("Needs Steam 'n' Rails: rollers in its \"Replace Tracks\" mode convert curves and slopes bit by bit,",
+                        "only below the roller and for one track per block. false: the whole curve at once, as in Steam 'n' Rails.")
+                .define("piecewiseTrackReplace", true);
         SPEC = b.build();
     }
 
@@ -47,4 +51,5 @@ public final class CCSConfig {
     public static int maxBlocks() { return SPEC.isLoaded() ? MAX_BLOCKS.get() : 32768; }
     public static int maxReach() { return SPEC.isLoaded() ? MAX_REACH.get() : 64; }
     public static RollerGuard rollerGuard() { return SPEC.isLoaded() ? ROLLER_GUARD.get() : RollerGuard.BOTH; }
+    public static boolean piecewiseTrackReplace() { return !SPEC.isLoaded() || PIECEWISE_TRACK_REPLACE.get(); }
 }

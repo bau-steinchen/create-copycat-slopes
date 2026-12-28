@@ -13,6 +13,10 @@ description='''${mod_description}'''
 [[mixins]]
 config="${mod_id}.mixins.json"
 
+# Optional hook into Steam 'n' Rails, does nothing without it
+[[mixins]]
+config="${mod_id}.railways.mixins.json"
+
 [[dependencies.${mod_id}]]
     modId="neoforge"
     type="required"

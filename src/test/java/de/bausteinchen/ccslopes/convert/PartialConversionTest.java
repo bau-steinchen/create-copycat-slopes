@@ -38,20 +38,34 @@ class PartialConversionTest {
         }
     }
 
+    private static int[] pending(int segments, boolean fromPrimary, int... touched) {
+        return PartialConversion.start(TARGET, PartialConversion.groupCount(segments))
+                .pendingGroups(touched, segments, fromPrimary);
+    }
+
     @Test
     void oddCountPutsTheSingleSegmentAtTheFarEnd() {
         // 5 segments seen from the primary end: 0 1 | 2 3 | 4
-        assertEquals(bits(2), PartialConversion.groupsOfSegments(bits(4), 5, true));
-        assertEquals(bits(2), PartialConversion.groupsOfSegments(bits(0), 5, false));
-        assertEquals(bits(1), PartialConversion.groupsOfSegments(bits(1, 2), 5, false));
+        assertArrayEquals(new int[] { 2 }, pending(5, true, 4));
+        assertArrayEquals(new int[] { 2 }, pending(5, false, 0));
+        assertArrayEquals(new int[] { 1 }, pending(5, false, 1, 2));
         // 4 segments: 0 1 | 2 3
-        assertEquals(bits(1), PartialConversion.groupsOfSegments(bits(0, 1), 4, false));
+        assertArrayEquals(new int[] { 1 }, pending(4, false, 0, 1));
     }
 
     @Test
     void segmentsOutsideTheCurveAreIgnored() {
-        assertEquals(bits(2), PartialConversion.groupsOfSegments(bits(4, 5, 99), 5, true));
-        assertEquals(bits(0), PartialConversion.groupsOfSegments(bits(4, 5, 99), 5, false));
+        assertArrayEquals(new int[] { 2 }, pending(5, true, 4, 5, 99, -1));
+        assertArrayEquals(new int[] { 0 }, pending(5, false, 4, 5, 99, -1));
+    }
+
+    @Test
+    void pendingGroupsKeepTheTravelOrder() {
+        assertArrayEquals(new int[] { 1, 2, 3 }, pending(8, true, 3, 4, 5, 6));
+        assertArrayEquals(new int[] { 3, 2, 1 }, pending(8, true, 6, 5, 4, 3));
+        assertArrayEquals(new int[] { 3, 2, 1 }, pending(8, false, 0, 1, 2, 3, 4, 5));
+        PartialConversion started = PartialConversion.start(TARGET, 4).with(bits(2));
+        assertArrayEquals(new int[] { 1, 3 }, started.pendingGroups(new int[] { 2, 3, 4, 5, 6 }, 8, true));
     }
 
     @Test

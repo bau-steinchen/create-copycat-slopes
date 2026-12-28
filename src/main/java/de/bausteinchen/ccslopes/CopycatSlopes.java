@@ -1,5 +1,6 @@
 package de.bausteinchen.ccslopes;
 
+import de.bausteinchen.ccslopes.compat.railways.TrackReplaceHook;
 import de.bausteinchen.ccslopes.network.CCSNetwork;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.neoforged.bus.api.IEventBus;
@@ -16,6 +17,7 @@ public class CopycatSlopes {
         CCSRegistry.register(modBus);
         modBus.addListener(CCSNetwork::register);
         modBus.addListener(CopycatSlopes::creativeTabs);
+        modBus.addListener(TrackReplaceHook::check);
         container.registerConfig(ModConfig.Type.SERVER, CCSConfig.SPEC);
     }
 

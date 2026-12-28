@@ -25,15 +25,27 @@ public final class TrackConversion {
 
     private TrackConversion() {}
 
+    /** Decides how many of the needed track items are really there, and takes them. */
+    @FunctionalInterface
+    public interface Payment {
+        Payment FREE = needed -> needed;
+
+        /** Takes up to {@code needed} items and returns how many it took. Only called with 1 or more. */
+        int take(int needed);
+    }
+
     /**
      * Converts the given segments of the curve from {@code from} to {@code to}, always in whole groups of two. Once
      * every group is converted, the curve simply gets the new material.
      *
-     * @param segments segment indices from 0, counted from {@code from}
-     * @return number of newly converted groups, which is the number of track items this costs. 0 if nothing changed,
-     *         also when an end is not loaded, the gauges differ or the curve is being converted to another material.
+     * @param segments segment indices from 0, counted from {@code from}. If the payment does not cover all of them,
+     *                 the first ones are converted.
+     * @param payment  asked for one item per group that is not converted yet, and only if the conversion is possible
+     * @return number of newly converted groups, which is the number of items used. 0 if nothing changed, also when an
+     *         end is not loaded, the gauges differ or the curve is being converted to another material.
      */
-    public static int convertSegments(ServerLevel level, BlockPos from, BlockPos to, TrackMaterial target, BitSet segments) {
+    public static int convertSegments(ServerLevel level, BlockPos from, BlockPos to, TrackMaterial target,
+            int[] segments, Payment payment) {
         BezierConnection curve = curve(level, from, to);
         BezierConnection opposite = curve(level, to, from);
         if (curve == null || opposite == null || !canConvert(curve.getMaterial(), target))
@@ -46,9 +58,12 @@ public final class TrackConversion {
         else if (!before.target().equals(targetId))
             return 0;
 
-        PartialConversion after = before.with(
-                PartialConversion.groupsOfSegments(segments, curve.getSegmentCount(), curve.isPrimary()));
-        int added = after.convertedCount() - before.convertedCount();
+        int[] pending = before.pendingGroups(segments, curve.getSegmentCount(), curve.isPrimary());
+        int added = pending.length == 0 ? 0 : Math.min(pending.length, payment.take(pending.length));
+        BitSet groups = new BitSet();
+        for (int i = 0; i < added; i++)
+            groups.set(pending[i]);
+        PartialConversion after = before.with(groups);
         if (added == 0 && !after.isComplete())
             return 0;
 
@@ -79,6 +94,11 @@ public final class TrackConversion {
     private static ResourceLocation gauge(TrackMaterial material) {
         ResourceLocation type = material.trackType.id;
         return type.equals(UNIVERSAL) ? TrackMaterial.TrackType.STANDARD.id : type;
+    }
+
+    /** True if {@link #convertSegments} is in charge of this curve, also while it waits for another material. */
+    public static boolean handles(BezierConnection curve, TrackMaterial target) {
+        return PartiallyConverted.of(curve).ccslopes$getConversion() != null || canConvert(curve.getMaterial(), target);
     }
 
     /** The material a curve is being converted to, or null if it has no conversion in progress. */

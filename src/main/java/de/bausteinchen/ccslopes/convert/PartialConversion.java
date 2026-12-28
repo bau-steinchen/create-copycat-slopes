@@ -1,5 +1,6 @@
 package de.bausteinchen.ccslopes.convert;
 
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Optional;
 
@@ -63,12 +64,13 @@ public final class PartialConversion {
         return (fromPrimary ? segment : mirrorSegment(segment, segments)) / 2;
     }
 
-    /** Groups touched by the given segments; segments outside the curve are ignored. */
-    public static BitSet groupsOfSegments(BitSet segmentSet, int segments, boolean fromPrimary) {
-        BitSet out = new BitSet(groupCount(segments));
-        for (int s = segmentSet.nextSetBit(0); s >= 0 && s < segments; s = segmentSet.nextSetBit(s + 1))
-            out.set(groupOfSegment(s, segments, fromPrimary));
-        return out;
+    /**
+     * Groups touched by the given segments that are not converted yet, each once and in the order of the segments.
+     * Segments outside the curve are ignored.
+     */
+    public int[] pendingGroups(int[] segmentsInOrder, int segments, boolean fromPrimary) {
+        return Arrays.stream(segmentsInOrder).filter(s -> s >= 0 && s < segments)
+                .map(s -> groupOfSegment(s, segments, fromPrimary)).filter(g -> !isConverted(g)).distinct().toArray();
     }
 
     /** This state plus the given groups. */

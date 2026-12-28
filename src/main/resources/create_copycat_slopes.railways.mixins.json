@@ -1,0 +1,11 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "de.bausteinchen.ccslopes.compat.railways.mixin",
+  "plugin": "de.bausteinchen.ccslopes.compat.railways.RailwaysMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

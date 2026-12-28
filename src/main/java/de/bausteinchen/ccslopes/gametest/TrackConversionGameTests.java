@@ -1,7 +1,7 @@
 package de.bausteinchen.ccslopes.gametest;
 
-import java.util.BitSet;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import com.mojang.authlib.GameProfile;
 import com.simibubi.create.AllBlocks;
@@ -16,6 +16,7 @@ import de.bausteinchen.ccslopes.CopycatSlopes;
 import de.bausteinchen.ccslopes.convert.PartialConversion;
 import de.bausteinchen.ccslopes.convert.PartiallyConverted;
 import de.bausteinchen.ccslopes.convert.TrackConversion;
+import de.bausteinchen.ccslopes.convert.TrackConversion.Payment;
 import net.createmod.catnip.data.Couple;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -65,14 +66,12 @@ public class TrackConversionGameTests {
         }
 
         int convertFromA(TrackMaterial target, int firstSegment, int endSegment) {
-            return TrackConversion.convertSegments(level, a, b, target, range(firstSegment, endSegment));
+            return TrackConversion.convertSegments(level, a, b, target, range(firstSegment, endSegment), Payment.FREE);
         }
     }
 
-    private static BitSet range(int from, int to) {
-        BitSet out = new BitSet();
-        out.set(from, to);
-        return out;
+    private static int[] range(int from, int to) {
+        return IntStream.range(from, to).toArray();
     }
 
     /** 4 up over 16 forward, 3 to the side; the curve has the given material, the blocks at its ends are andesite. */
@@ -133,7 +132,7 @@ public class TrackConversionGameTests {
         Curve c = build(h, TestTracks.phantom);
         int groups = c.fromA().getTrackItemCost();
         h.assertValueEqual(c.convertFromA(TrackMaterial.ANDESITE, 0, 1), 1, "first group from a");
-        h.assertValueEqual(TrackConversion.convertSegments(c.level(), c.b(), c.a(), TrackMaterial.ANDESITE, range(0, 1)), 1,
+        h.assertValueEqual(TrackConversion.convertSegments(c.level(), c.b(), c.a(), TrackMaterial.ANDESITE, range(0, 1), Payment.FREE), 1,
                 "first group from b");
         h.assertTrue(c.stateA().isConverted(0) && c.stateA().isConverted(groups - 1), "wrong groups: " + c.stateA());
         h.assertValueEqual(c.stateA().convertedCount(), 2, "converted groups");
@@ -165,6 +164,25 @@ public class TrackConversionGameTests {
         h.succeed();
     }
 
+    /** With too few items only the first pieces are converted, and refused curves never ask for items. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void paymentLimitsConversion(GameTestHelper h) {
+        Curve c = build(h, TestTracks.phantom);
+        int[] backwards = IntStream.range(0, 10).map(i -> 9 - i).toArray();
+        int converted = TrackConversion.convertSegments(c.level(), c.a(), c.b(), TrackMaterial.ANDESITE, backwards, needed -> {
+            h.assertValueEqual(needed, 5, "items asked for");
+            return 2;
+        });
+        h.assertValueEqual(converted, 2, "converted groups");
+        h.assertTrue(c.stateA().isConverted(4) && c.stateA().isConverted(3), "not the first ones: " + c.stateA());
+        Payment never = needed -> {
+            throw new AssertionError("asked for " + needed + " items");
+        };
+        TrackConversion.convertSegments(c.level(), c.a(), c.b(), TrackMaterial.ANDESITE, range(6, 10), never);
+        TrackConversion.convertSegments(c.level(), c.a(), c.b(), TestTracks.narrow, range(0, 10), never);
+        h.succeed();
+    }
+
     /** Only one target material per curve, only the same gauge, and an outside change of the whole curve wins. */
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void unsuitableMaterialsAreRefused(GameTestHelper h) {
@@ -173,7 +191,7 @@ public class TrackConversionGameTests {
         h.assertValueEqual(c.convertFromA(TestTracks.narrow, 0, 4), 0, "other gauge");
         h.assertTrue(c.stateA() == null, "refused conversion left a state");
         h.assertValueEqual(c.convertFromA(TestTracks.phantom, 0, 4), 2, "universal track on standard gauge");
-        h.assertValueEqual(TrackConversion.convertSegments(c.level(), c.a(), c.a().above(50), TestTracks.phantom, range(0, 4)), 0,
+        h.assertValueEqual(TrackConversion.convertSegments(c.level(), c.a(), c.a().above(50), TestTracks.phantom, range(0, 4), Payment.FREE), 0,
                 "missing curve");
         c.fromA().setMaterial(TestTracks.phantom);
         h.assertTrue(c.stateA() == null, "state left after the whole curve was replaced");
