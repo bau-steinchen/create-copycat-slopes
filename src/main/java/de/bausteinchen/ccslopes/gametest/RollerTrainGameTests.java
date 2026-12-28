@@ -3,6 +3,8 @@ package de.bausteinchen.ccslopes.gametest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.IntStream;
 
 import com.simibubi.create.AllBlocks;
 import com.simibubi.create.Create;
@@ -24,21 +26,29 @@ import com.simibubi.create.content.trains.track.TrackBlock;
 import com.simibubi.create.content.trains.track.TrackBlockEntity;
 import com.simibubi.create.content.trains.track.TrackMaterial;
 import com.simibubi.create.content.trains.track.TrackShape;
+import com.simibubi.create.foundation.item.ItemHelper;
 
+import de.bausteinchen.ccslopes.CCSConfig;
 import de.bausteinchen.ccslopes.CopycatSlopes;
+import de.bausteinchen.ccslopes.compat.railways.TrackReplaceHook;
 import de.bausteinchen.ccslopes.convert.PartialConversion;
 import de.bausteinchen.ccslopes.convert.PartiallyConverted;
+import de.bausteinchen.ccslopes.convert.TrackConversion;
 import de.bausteinchen.ccslopes.roller.CurveReplacer;
 import net.createmod.catnip.data.Couple;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
+import net.minecraft.gametest.framework.AfterBatch;
+import net.minecraft.gametest.framework.BeforeBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -71,6 +81,10 @@ public class RollerTrainGameTests {
         final ServerLevel level;
         final BlockPos a, b;
         final int items;
+        /** Fill the rest of the storage with something else. */
+        boolean full;
+        /** Groups at the start of the way that were converted before the train came, for nothing. */
+        int alreadyConverted;
         Train train;
         List<BlockPos> lastGrid = new ArrayList<>();
         int groups;
@@ -143,6 +157,8 @@ public class RollerTrainGameTests {
             for (int left = items, slot = 0; left > 0; left -= 64, slot++)
                 ((BaseContainerBlockEntity) level.getBlockEntity(bogey.above()))
                         .setItem(slot, TrackMaterial.ANDESITE.asStack(Math.min(64, left)));
+            for (int slot = (items + 63) / 64; full && slot < 27; slot++)
+                ((BaseContainerBlockEntity) level.getBlockEntity(bogey.above())).setItem(slot, new ItemStack(Items.DIRT, 64));
             for (int x = 0; x < rollers; x++) {
                 level.setBlock(bogey.offset(x, 0, 1), Blocks.OAK_PLANKS.defaultBlockState(), 3);
                 level.setBlock(bogey.offset(x, 0, 2), AllBlocks.MECHANICAL_ROLLER.getDefaultState()
@@ -188,15 +204,22 @@ public class RollerTrainGameTests {
                             .filter(context -> AllBlocks.MECHANICAL_ROLLER.has(context.state)).toList();
         }
 
-        int itemsLeft() {
+        /** Tracks of one material in the storage of the train. */
+        int stored(TrackMaterial material) {
             IItemHandler items = train.carriages.getFirst().anyAvailableEntity().getContraption().getStorage().getMountedItems();
             int left = 0;
             for (int i = 0; i < items.getSlots(); i++) {
                 ItemStack stack = items.getStackInSlot(i);
-                if (stack.is(TrackMaterial.ANDESITE.asStack().getItem()))
+                if (stack.is(material.asStack().getItem()))
                     left += stack.getCount();
             }
             return left;
+        }
+
+        /** Tracks of one material lying around. They may have fallen down from the line. */
+        int dropped(TrackMaterial material) {
+            return level.getEntitiesOfClass(ItemEntity.class, new AABB(a).expandTowards(0, 0, 20).inflate(8, 20, 8),
+                    e -> e.getItem().is(material.asStack().getItem())).stream().mapToInt(e -> e.getItem().getCount()).sum();
         }
 
         /** Straight track that Steam 'n' Rails has replaced, one item each. */
@@ -222,19 +245,37 @@ public class RollerTrainGameTests {
                 if (context.position == null || BlockPos.containing(context.position).equals(lastGrid.get(i)))
                     continue;
                 lastGrid.set(i, BlockPos.containing(context.position));
-                if (!RAILWAYS)
+                if (RAILWAYS)
+                    continue;
+                if (CCSConfig.piecewiseTrackReplace())
                     CurveReplacer.replaceBelow(context, TrackMaterial.ANDESITE);
+                else if (context.position.z > a.getZ())
+                    replaceWhole(context);
             }
             checkNothingAhead(rollers);
+        }
+
+        /** Stands in for Steam 'n' Rails when it replaces a whole curve. */
+        private void replaceWhole(MovementContext context) {
+            if (curve().getMaterial() == TrackMaterial.ANDESITE)
+                return;
+            ItemHelper.extract(context.contraption.getStorage().getMountedItems(),
+                    stack -> stack.is(TrackMaterial.ANDESITE.asStack().getItem()), groups, false);
+            TrackReplaceHook.replaceCurve(curve(), TrackMaterial.ANDESITE, context);
+            // the other end, which Steam 'n' Rails would ask again when the roller gets there
+            BezierConnection otherEnd = ((TrackBlockEntity) level.getBlockEntity(b)).getConnections().get(a);
+            TrackReplaceHook.replaceCurve(otherEnd, TrackMaterial.ANDESITE, context);
         }
 
         /** Nothing in front of the roller may be converted yet. */
         private void checkNothingAhead(List<MovementContext> rollers) {
             PartialConversion state = state();
-            if (state == null || rollers.isEmpty())
+            if (state == null || rollers.isEmpty() || rollers.getFirst().position == null)
                 return;
             double roller = rollers.getFirst().position.z;
             for (int g = 0; g < state.groups(); g++) {
+                if ((curve().isPrimary() ? g : state.groups() - 1 - g) < alreadyConverted)
+                    continue;
                 double fromPrimary = (g + 0.5) / state.groups();
                 double z = curve().getPosition(curve().isPrimary() ? fromPrimary : 1 - fromPrimary).z;
                 h.assertFalse(state.isConverted(g) && z > roller + 1.6, "group at " + z + " converted, roller only at " + roller);
@@ -256,9 +297,22 @@ public class RollerTrainGameTests {
     }
 
     private static void drive(GameTestHelper h, double speed, int items, boolean primaryAtStart, int rollers) {
-        Run run = new Run(h, items, primaryAtStart);
+        drive(h, new Run(h, items, primaryAtStart), speed, primaryAtStart, rollers, run -> {});
+    }
+
+    /**
+     * Drives once over the line and checks the track and the tracks used and returned.
+     *
+     * @param atEnd more checks before the train is removed
+     */
+    private static void drive(GameTestHelper h, Run run, double speed, boolean primaryAtStart, int rollers,
+            Consumer<Run> atEnd) {
         int[] partial = { 0 };
         boolean[] done = { false };
+        if (run.alreadyConverted > 0)
+            // one more if the first segment is a group of its own
+            run.alreadyConverted = TrackConversion.convertSegments(run.level, run.a, run.b, TrackMaterial.ANDESITE,
+                    IntStream.range(0, run.alreadyConverted * 2).toArray(), TrackConversion.Payment.FREE);
         h.onEachTick(() -> {
             if (done[0])
                 return;
@@ -274,20 +328,27 @@ public class RollerTrainGameTests {
                 return;
             done[0] = true;
             int straight = run.straightReplaced();
-            int expected = Math.min(items - straight, run.groups);
+            int converted = Math.min(run.items - straight + run.alreadyConverted, run.groups);
+            int used = converted - run.alreadyConverted + straight;
             h.assertFalse(run.train.derailed, "train derailed");
             h.assertTrue(run.train.graph != null, "train lost its track");
-            h.assertTrue(partial[0] > 0, "the curve never was in progress");
-            h.assertValueEqual(items - run.itemsLeft(), expected + straight, "tracks used of " + run.groups + " and " + straight);
-            if (expected == run.groups) {
+            if (CCSConfig.piecewiseTrackReplace())
+                h.assertTrue(partial[0] > 0, "the curve never was in progress");
+            // whole curves are paid in full, but then the part that already was new comes back
+            h.assertValueEqual(run.items - run.stored(TrackMaterial.ANDESITE) - run.dropped(TrackMaterial.ANDESITE), used,
+                    "tracks used of " + run.groups + " and " + straight);
+            h.assertValueEqual(run.stored(oldTrack()) + run.dropped(oldTrack()), CCSConfig.returnReplacedTracks() ? used : 0,
+                    "old tracks returned");
+            if (converted == run.groups) {
                 h.assertTrue(run.state() == null, "gaps left: " + run.state());
                 h.assertValueEqual(run.curve().getMaterial(), TrackMaterial.ANDESITE, "material");
             } else {
                 h.assertValueEqual(run.curve().getMaterial(), oldTrack(), "material");
                 for (int i = 0; i < run.groups; i++)
-                    h.assertValueEqual(run.state().isConverted(primaryAtStart ? i : run.groups - 1 - i), i < expected,
+                    h.assertValueEqual(run.state().isConverted(primaryAtStart ? i : run.groups - 1 - i), i < converted,
                             "group " + i + " from the start of the train's way");
             }
+            atEnd.accept(run);
             run.end();
         });
     }
@@ -320,5 +381,74 @@ public class RollerTrainGameTests {
     @GameTest(template = "empty", timeoutTicks = 400)
     public static void rollersSideBySidePayOnce(GameTestHelper h) {
         drive(h, 0.4, 64, false, 2);
+    }
+
+    /** Everything goes into the barrel as long as there is room. */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void replacedTracksAreStored(GameTestHelper h) {
+        drive(h, new Run(h, 64, true), 0.4, true, 1,
+                run -> h.assertValueEqual(run.dropped(oldTrack()), 0, "dropped tracks"));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void replacedTracksAreDroppedIfFull(GameTestHelper h) {
+        Run full = new Run(h, 64, true);
+        full.full = true;
+        drive(h, full, 0.4, true, 1, run -> h.assertValueEqual(run.stored(oldTrack()), 0, "stored tracks"));
+    }
+
+    /** The new track is taken out first, so the old one finds the slot of the last new one empty. */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void lastTrackMakesRoom(GameTestHelper h) {
+        Run full = new Run(h, RAILWAYS ? 3 : 1, true);
+        full.full = true;
+        drive(h, full, 0.4, true, 1, run -> h.assertValueEqual(run.stored(oldTrack()), 1, "stored tracks"));
+    }
+
+    /** The part that was new before is neither paid nor returned. */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void partlyConvertedCurveIsFinished(GameTestHelper h) {
+        Run started = new Run(h, 64, false);
+        started.alreadyConverted = 3;
+        drive(h, started, 0.4, false, 1, run -> {});
+    }
+
+    private static final String NO_RETURN = "ccslopes_no_return", WHOLE_CURVES = "ccslopes_whole_curves";
+
+    @BeforeBatch(batch = NO_RETURN)
+    public static void switchOffReturn(ServerLevel level) {
+        CCSConfig.RETURN_REPLACED_TRACKS.set(false);
+    }
+
+    @AfterBatch(batch = NO_RETURN)
+    public static void switchOnReturn(ServerLevel level) {
+        CCSConfig.RETURN_REPLACED_TRACKS.set(true);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400, batch = NO_RETURN)
+    public static void replacedTracksVanishIfSwitchedOff(GameTestHelper h) {
+        drive(h, 0.4, 64, true, 1);
+    }
+
+    @BeforeBatch(batch = WHOLE_CURVES)
+    public static void switchOffPiecewise(ServerLevel level) {
+        CCSConfig.PIECEWISE_TRACK_REPLACE.set(false);
+    }
+
+    @AfterBatch(batch = WHOLE_CURVES)
+    public static void switchOnPiecewise(ServerLevel level) {
+        CCSConfig.PIECEWISE_TRACK_REPLACE.set(true);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400, batch = WHOLE_CURVES)
+    public static void wholeCurveIsReturnedOnce(GameTestHelper h) {
+        drive(h, 0.4, 64, true, 1);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400, batch = WHOLE_CURVES)
+    public static void wholeCurveReturnsBothMaterials(GameTestHelper h) {
+        Run started = new Run(h, 64, false);
+        started.alreadyConverted = 3;
+        drive(h, started, 0.4, false, 1, run -> {});
     }
 }

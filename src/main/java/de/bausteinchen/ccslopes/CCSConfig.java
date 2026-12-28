@@ -10,6 +10,7 @@ public final class CCSConfig {
     public static final ModConfigSpec.IntValue MAX_REACH;
     public static final ModConfigSpec.EnumValue<RollerGuard> ROLLER_GUARD;
     public static final ModConfigSpec.BooleanValue PIECEWISE_TRACK_REPLACE;
+    public static final ModConfigSpec.BooleanValue RETURN_REPLACED_TRACKS;
 
     /** What the roller guard protects. */
     public enum RollerGuard {
@@ -42,6 +43,9 @@ public final class CCSConfig {
         PIECEWISE_TRACK_REPLACE = b.comment("Needs Steam 'n' Rails: rollers in its \"Replace Tracks\" mode convert curves and slopes bit by bit,",
                         "only below the roller and for one track per block. false: the whole curve at once, as in Steam 'n' Rails.")
                 .define("piecewiseTrackReplace", true);
+        RETURN_REPLACED_TRACKS = b.comment("Needs Steam 'n' Rails: rollers in its \"Replace Tracks\" mode put the old tracks into the storage of their carriage.",
+                        "What does not fit is dropped at the roller. false: the old tracks are gone, as in Steam 'n' Rails.")
+                .define("returnReplacedTracks", true);
         SPEC = b.build();
     }
 
@@ -52,4 +56,5 @@ public final class CCSConfig {
     public static int maxReach() { return SPEC.isLoaded() ? MAX_REACH.get() : 64; }
     public static RollerGuard rollerGuard() { return SPEC.isLoaded() ? ROLLER_GUARD.get() : RollerGuard.BOTH; }
     public static boolean piecewiseTrackReplace() { return !SPEC.isLoaded() || PIECEWISE_TRACK_REPLACE.get(); }
+    public static boolean returnReplacedTracks() { return !SPEC.isLoaded() || RETURN_REPLACED_TRACKS.get(); }
 }

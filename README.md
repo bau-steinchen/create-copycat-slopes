@@ -45,7 +45,10 @@ the track appears under the train.
 * If the tracks run out, the train keeps going and the rest of the curve stays as it is. A second run fills the gaps.
 * A started curve can only be finished with the same track. Breaking it gives back both kinds.
 * Old and new track need the same gauge, otherwise Steam 'n' Rails converts the whole curve as before.
-* Server config `piecewiseTrackReplace` (default `true`) turns this off.
+* The replaced tracks go into the storage of the same carriage, one for one, also for straight track and for curves that
+  Steam 'n' Rails converts as a whole. What does not fit is dropped at the roller, so leave some room.
+* Server config: `piecewiseTrackReplace` (default `true`) set to `false` converts whole curves again,
+  `returnReplacedTracks` (default `true`) set to `false` makes the old tracks disappear as in plain Steam 'n' Rails.
 
 ## Building
 

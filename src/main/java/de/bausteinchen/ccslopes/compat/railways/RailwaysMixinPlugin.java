@@ -12,11 +12,16 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
 import net.neoforged.fml.loading.LoadingModList;
 
-/** Checks after the optional mixin was applied whether both of its injections found their place. */
+/** Checks after the optional mixins were applied which of their injections found their place. */
 public final class RailwaysMixinPlugin implements IMixinConfigPlugin {
+    /** Calls that put items somewhere. If Steam 'n' Rails starts to use one there, it gives tracks back by itself. */
+    private static final Set<String> GIVES_ITEMS =
+            Set.of("insert", "insertItem", "insertItemStacked", "dropItem", "collectOrDropItem", "addFreshEntity");
 
     @Override
     public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
+        TrackReplaceHook.returnsBlocks = callsHandler(targetClass, "ccslopes$returnBlock");
+        TrackReplaceHook.returnsCurves = callsHandler(targetClass, "ccslopes$returnCurve");
         TrackReplaceHook.complete = callsHandler(targetClass, "ccslopes$materialToCompare")
                 && callsHandler(targetClass, "ccslopes$beforePave");
     }
@@ -51,9 +56,14 @@ public final class RailwaysMixinPlugin implements IMixinConfigPlugin {
     @Override
     public List<String> getMixins() {
         // listed here and not in the config, so that Mixin does not warn about the missing class without Steam 'n' Rails
-        return LoadingModList.get().getModFileById("railways") == null ? List.of() : List.of("TrackReplacePaverMixin");
+        return LoadingModList.get().getModFileById("railways") == null ? List.of() : List.of("TrackReplacePaverMixin", "TrackReturnMixin");
     }
 
     @Override
-    public void preApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {}
+    public void preApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
+        for (MethodNode method : targetClass.methods)
+            for (AbstractInsnNode insn : method.instructions)
+                if (insn instanceof MethodInsnNode call && GIVES_ITEMS.contains(call.name))
+                    TrackReplaceHook.railwaysReturns = true;
+    }
 }

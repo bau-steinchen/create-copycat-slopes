@@ -14,6 +14,7 @@ import com.simibubi.create.foundation.item.ItemHelper;
 
 import de.bausteinchen.ccslopes.convert.TrackConversion;
 import de.bausteinchen.ccslopes.geometry.Vec3d;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -79,8 +80,14 @@ public final class CurveReplacer {
         int count = turn.getSegmentCount();
         int[] segments = passed.stream()
                 .mapToInt(sample -> RollerPath.segmentAt(sample.t(), count, turn::getSegmentT)).distinct().toArray();
-        TrackConversion.convertSegments(level, turn.bePositions.getFirst(), turn.getKey(), target, segments,
-                needed -> take(context, needed));
+        BlockPos from = turn.bePositions.getFirst(), to = turn.getKey();
+        BezierConnection curve = TrackConversion.curve(level, from, to);
+        if (curve == null)
+            return;
+        // read first: a finished curve already has the new material
+        TrackMaterial replaced = curve.getMaterial();
+        int converted = TrackConversion.convertSegments(level, from, to, target, segments, needed -> take(context, needed));
+        ReplacedTracks.giveBack(context, replaced, converted);
     }
 
     /** Same source as Steam 'n' Rails: what matches the roller's filter in the storage of the carriage. */
