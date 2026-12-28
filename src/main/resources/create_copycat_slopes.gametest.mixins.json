@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "de.bausteinchen.ccslopes.gametest.mixin",
+  "plugin": "de.bausteinchen.ccslopes.gametest.TestMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

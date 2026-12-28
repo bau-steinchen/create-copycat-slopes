@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -56,10 +57,16 @@ public abstract class BezierConnectionMixin implements PartiallyConverted {
         ccslopes$conversion = TrackConversion.load(compound, trackMaterial);
     }
 
-    @Inject(method = "write(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/nbt/CompoundTag;", at = @At("RETURN"))
-    private void ccslopes$save(BlockPos localTo, CallbackInfoReturnable<CompoundTag> cir) {
+    /**
+     * Wraps the method because an injection at its end can be skipped: Steam 'n' Rails sets the return value there, and
+     * depending on the order of the mods it comes first. Then neither players nor the world save get the state.
+     */
+    @WrapMethod(method = "write(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/nbt/CompoundTag;")
+    private CompoundTag ccslopes$save(BlockPos localTo, Operation<CompoundTag> original) {
+        CompoundTag compound = original.call(localTo);
         if (ccslopes$conversion != null)
-            cir.getReturnValue().put(TrackConversion.NBT_KEY, TrackConversion.save(ccslopes$conversion));
+            compound.put(TrackConversion.NBT_KEY, TrackConversion.save(ccslopes$conversion));
+        return compound;
     }
 
     /** The state is counted from the primary end, so the other end gets it unchanged. */

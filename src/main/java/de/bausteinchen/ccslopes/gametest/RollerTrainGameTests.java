@@ -64,6 +64,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -101,6 +102,7 @@ public class RollerTrainGameTests {
         boolean full;
         /** Groups at the start of the way that were converted before the train came, for nothing. */
         int alreadyConverted;
+        boolean turnsEast;
         Train train;
         List<BlockPos> lastGrid = new ArrayList<>();
         int groups;
@@ -141,6 +143,18 @@ public class RollerTrainGameTests {
             return run;
         }
 
+        /** A flat quarter turn of 29 blocks, the longest way without any track block. */
+        static Run longTurn(GameTestHelper h, int items, boolean primaryAtStart) {
+            Run run = new Run(h, items, new BlockPos(6, 3, CURVE_START), new BlockPos(35, 3, CURVE_START + 29));
+            run.turnsEast = true;
+            BlockState track = oldTrack().getBlock().defaultBlockState().setValue(TrackBlock.SHAPE, TrackShape.XO);
+            for (int x = 1; x <= 8; x++)
+                run.place(run.b.east(x), track);
+            Vec3 back = new Vec3(-1, 0, 0);
+            run.connect(track, Vec3.atBottomCenterOf(run.b).add(back.scale(0.5)), back, primaryAtStart);
+            return run;
+        }
+
         private void place(BlockPos pos, BlockState track) {
             level.setBlock(pos, track, 3);
             line.add(pos);
@@ -149,7 +163,7 @@ public class RollerTrainGameTests {
         private void connect(BlockState trackAtEnd, Vec3 end, Vec3 axisB, boolean primaryAtStart) {
             place(a, oldTrack().getBlock().defaultBlockState().setValue(TrackBlock.SHAPE, TrackShape.ZO).setValue(TrackBlock.HAS_BE, true));
             place(b, trackAtEnd.setValue(TrackBlock.HAS_BE, true));
-            line.sort(Comparator.comparingInt(BlockPos::getZ));
+            line.sort(Comparator.<BlockPos>comparingInt(BlockPos::getZ).thenComparingInt(BlockPos::getX));
             Vec3 axisA = new Vec3(0, 0, 1), up = new Vec3(0, 1, 0);
             BezierConnection curve = new BezierConnection(Couple.create(a, b),
                     Couple.create(Vec3.atBottomCenterOf(a).add(axisA.scale(0.5)), end),
@@ -190,9 +204,13 @@ public class RollerTrainGameTests {
             return pointAt(a.getZ() - 4 + 0.5 + (leading ? half : -half));
         }
 
-        /** True once the track graph covers the place where the train is built. */
+        /**
+         * True once Create is done with the track graph. Each track block adds itself in a scheduled tick, which takes
+         * longer in chunks that were just loaded.
+         */
         boolean lineReady() {
-            return axle(true) != null && axle(false) != null;
+            return line.stream().noneMatch(pos -> level.getBlockTicks().hasScheduledTick(pos, level.getBlockState(pos).getBlock()))
+                    && axle(true) != null && axle(false) != null;
         }
 
         /** Same steps as Create's station: bogey, a block and a barrel on it, the given rollers side by side in front. */
@@ -334,6 +352,8 @@ public class RollerTrainGameTests {
                     replaceWhole(context);
             }
             checkNothingAhead(rollers);
+            if (turnsEast)
+                checkClientFollows(rollers);
         }
 
         /** Stands in for Steam 'n' Rails when it replaces a whole curve. */
@@ -363,9 +383,24 @@ public class RollerTrainGameTests {
             }
         }
 
+        /** Players must see the new track right behind the roller: looks at what the server sends them. */
+        private void checkClientFollows(List<MovementContext> rollers) {
+            if (curve().getMaterial() == TrackMaterial.ANDESITE || rollers.isEmpty() || rollers.getFirst().position == null)
+                return;
+            TrackBlockEntity client = new TrackBlockEntity(level.getBlockEntity(a).getType(), a, level.getBlockState(a));
+            client.loadWithComponents(level.getBlockEntity(a).getUpdateTag(level.registryAccess()), level.registryAccess());
+            PartialConversion shown = PartiallyConverted.of(client.getConnections().get(b)).ccslopes$getConversion();
+            Vec3 roller = rollers.getFirst().position;
+            double passed = IntStream.rangeClosed(0, 200).mapToObj(i -> i / 200d)
+                    .min(Comparator.comparingDouble(t -> curve().getPosition(t).distanceToSqr(roller))).orElseThrow();
+            for (int g = 0; g < groups && (g + 1d) / groups < passed - 4 / curve().getLength(); g++)
+                h.assertTrue(shown != null && shown.isConverted(curve().isPrimary() ? g : groups - 1 - g),
+                        "roller passed " + passed + " of the curve, but players do not see group " + g + ": " + shown);
+        }
+
         boolean arrived() {
             return !rollers().isEmpty() && rollers().getFirst().position != null
-                    && rollers().getFirst().position.z > b.getZ() + 3;
+                    && (turnsEast ? rollers().getFirst().position.x > b.getX() + 3 : rollers().getFirst().position.z > b.getZ() + 3);
         }
 
         void end() {
@@ -655,5 +690,25 @@ public class RollerTrainGameTests {
     public static void straightTrackIsLeftToRailways(GameTestHelper h) {
         drive(h, new Run(h, 64, true), 0.4, true, 1,
                 run -> h.assertValueEqual(run.isNew(run.a), RAILWAYS, "straight track replaced"));
+    }
+
+    private static final String LONG_TURN = "ccslopes_long_turn";
+
+    /** In batches of their own, since they reach far beyond the space of a test. */
+    @GameTest(template = "empty", timeoutTicks = 1000, batch = LONG_TURN)
+    public static void longTurnAppearsBehindTheRoller(GameTestHelper h) {
+        driveLongTurn(h, true);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1000, batch = LONG_TURN + "_other_end")
+    public static void longTurnFromTheOtherEndAppearsBehindTheRoller(GameTestHelper h) {
+        driveLongTurn(h, false);
+    }
+
+    private static void driveLongTurn(GameTestHelper h, boolean primaryAtStart) {
+        ChunkPos from = new ChunkPos(h.absolutePos(new BlockPos(-8, 0, -8))), to = new ChunkPos(h.absolutePos(new BlockPos(56, 0, 48)));
+        ChunkPos.rangeClosed(from, to).forEach(chunk -> h.getLevel().setChunkForced(chunk.x, chunk.z, true));
+        drive(h, Run.longTurn(h, 640, primaryAtStart), 0.4, primaryAtStart, 3,
+                run -> ChunkPos.rangeClosed(from, to).forEach(chunk -> h.getLevel().setChunkForced(chunk.x, chunk.z, false)));
     }
 }
