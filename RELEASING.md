@@ -65,8 +65,8 @@ An existing release can be uploaded again via *Actions → Publish → Run workf
 In `gradle.properties`:
 
 ```properties
-release_type=beta
+release_type=release
 ```
 
 Allowed values are `alpha`, `beta` and `release`. With `alpha`/`beta` the file is marked as beta on CurseForge and the
-GitHub release as a *pre-release*. Switch to `release` for the first stable version.
+GitHub release as a *pre-release*. It is `release` since 0.1.0.
