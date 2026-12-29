@@ -46,6 +46,26 @@ def changelog_section(version):
     return text or None
 
 
+def release_notes(rel):
+    """Notes of one release: its CHANGELOG.md section, else the GitHub release text."""
+    return changelog_section(rel["tag_name"].removeprefix("v")) or (rel["body"] or "").replace(MARKER, "").strip()
+
+
+def is_recent(rel):
+    published = datetime.fromisoformat(rel["published_at"].replace("Z", "+00:00"))
+    return datetime.now(timezone.utc) - published <= MAX_AGE
+
+
+def missed_releases(releases):
+    """Releases before the newest one that never got their own post, because the next one came too soon."""
+    out = []
+    for rel in releases[1:]:
+        if MARKER in (rel["body"] or "") or not is_recent(rel):
+            break
+        out.append(rel)
+    return out
+
+
 def cf_get(path):
     req = urllib.request.Request(
         "https://api.curseforge.com" + path,
@@ -77,8 +97,7 @@ def check():
     if MARKER in body:
         print(f"{tag} was already announced.")
         return False
-    published = datetime.fromisoformat(rel["published_at"].replace("Z", "+00:00"))
-    if datetime.now(timezone.utc) - published > MAX_AGE:
+    if not is_recent(rel):
         print(f"{tag} is older than {MAX_AGE.days} days, not announcing.")
         return False
 
@@ -98,7 +117,10 @@ def check():
         return True
 
     site = mod["links"]["websiteUrl"].rstrip("/")
-    notes = changelog_section(version) or body.replace(MARKER, "").strip() or "No release notes."
+    notes = release_notes(rel) or "No release notes."
+    for old in missed_releases(releases):
+        print(f"{old['tag_name']} was never announced, adding its notes.")
+        notes += f"\n\n## New in {old['tag_name'].removeprefix('v')}\n\n{release_notes(old)}"
     if len(notes) > 3500:
         notes = notes[:3500] + "\n…"
     beta = " (Beta)" if rel["prerelease"] else ""

@@ -35,6 +35,8 @@ e.g. `feat: add track bed planner for track slopes`.
 A new upload switches the watcher on: it checks right away and then about every 15 minutes (GitHub may skip some scheduled runs). Once the announcement is posted
 it switches itself off again (at the latest after 14 days, or if a secret is missing), so nothing runs between
 releases. Each release is announced only once (a hidden marker is added to the GitHub release notes afterwards).
+If a new release follows before the previous one was announced, there is one post for the newest version that also
+lists the changes of the skipped one.
 
 The message contains the project name and logo, "**<name> <version> (Beta)** is out!", the release notes and links to
 CurseForge and GitHub. To change the notes, edit the GitHub release before CurseForge approves the file.
