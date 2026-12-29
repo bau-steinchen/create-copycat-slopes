@@ -87,6 +87,10 @@ public class RollerTrainGameTests {
     /** Number of the "Replace Tracks" mode that Steam 'n' Rails adds. */
     private static final int REPLACE_TRACKS = 3;
     private static final int CURVE_START = 6, CURVE_END = 17, LAST = 23;
+    /** Points looked at to measure along a curve. */
+    private static final int CURVE_STEPS = 400;
+    /** A roller works half a block ahead of the point it touches, plus some room for the 0.1 block sampling. */
+    private static final double ROLLER_REACH = 0.5 + 0.2;
 
     private static TrackMaterial oldTrack() {
         return RAILWAYS ? TrackMaterial.ALL.get(ResourceLocation.fromNamespaceAndPath("railways", "phantom")) : TestTracks.plain;
@@ -368,19 +372,47 @@ public class RollerTrainGameTests {
             TrackReplaceHook.replaceCurve(otherEnd, TrackMaterial.ANDESITE, context);
         }
 
-        /** Nothing in front of the roller may be converted yet. */
+        /**
+         * Nothing in front of the rollers may be converted yet. Measured along the curve: in a turn, rollers side by
+         * side have different coordinates on any single axis, and the curve parameter does not rise evenly.
+         */
         private void checkNothingAhead(List<MovementContext> rollers) {
             PartialConversion state = state();
-            if (state == null || rollers.isEmpty() || rollers.getFirst().position == null)
+            if (state == null)
                 return;
-            double roller = rollers.getFirst().position.z;
+            BezierConnection curve = curve();
+            double roller = rollers.stream().filter(context -> context.position != null)
+                    .mapToDouble(context -> alongCurve(curve, context.position)).max().orElse(Double.NaN);
+            if (Double.isNaN(roller))
+                return;
+            int segments = curve.getSegmentCount();
             for (int g = 0; g < state.groups(); g++) {
-                if ((curve().isPrimary() ? g : state.groups() - 1 - g) < alreadyConverted)
+                if ((curve.isPrimary() ? g : state.groups() - 1 - g) < alreadyConverted || !state.isConverted(g))
                     continue;
-                double fromPrimary = (g + 0.5) / state.groups();
-                double z = curve().getPosition(curve().isPrimary() ? fromPrimary : 1 - fromPrimary).z;
-                h.assertFalse(state.isConverted(g) && z > roller + 1.6, "group at " + z + " converted, roller only at " + roller);
+                // the first segment of the group on the way of the train; with an odd count the last group has only one
+                int first = curve.isPrimary() ? 2 * g : Math.max(0, segments - 2 - 2 * g);
+                double start = lengthUpTo(curve, curve.getSegmentT(first));
+                h.assertFalse(start > roller + ROLLER_REACH, "group from " + start + " along the curve converted, roller only at " + roller);
             }
+        }
+
+        /** Blocks from the start of the curve to the point next to the given position, negative before the curve. */
+        private double alongCurve(BezierConnection curve, Vec3 pos) {
+            int closest = IntStream.rangeClosed(0, CURVE_STEPS).boxed()
+                    .min(Comparator.comparingDouble(i -> curve.getPosition(i / (double) CURVE_STEPS).distanceToSqr(pos))).orElseThrow();
+            // all lines start in positive z direction
+            return closest == 0 ? Math.min(0, pos.z - curve.getPosition(0).z) : lengthUpTo(curve, closest / (double) CURVE_STEPS);
+        }
+
+        private static double lengthUpTo(BezierConnection curve, double t) {
+            double length = 0;
+            Vec3 last = curve.getPosition(0);
+            for (int i = 1; i <= CURVE_STEPS; i++) {
+                Vec3 next = curve.getPosition(t * i / CURVE_STEPS);
+                length += next.distanceTo(last);
+                last = next;
+            }
+            return length;
         }
 
         /** Players must see the new track right behind the roller: looks at what the server sends them. */
