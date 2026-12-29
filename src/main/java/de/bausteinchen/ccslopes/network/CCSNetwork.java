@@ -6,6 +6,7 @@ import java.nio.file.Path;
 
 import de.bausteinchen.ccslopes.CCSRegistry;
 import de.bausteinchen.ccslopes.CopycatSlopes;
+import de.bausteinchen.ccslopes.clear.ObstacleClearer;
 import de.bausteinchen.ccslopes.item.PlannerSettings;
 import de.bausteinchen.ccslopes.item.TrackBedPlannerItem;
 import de.bausteinchen.ccslopes.menu.PlannerMenu;
@@ -63,6 +64,16 @@ public final class CCSNetwork {
         @Override public Type<Generate> type() { return TYPE; }
     }
 
+    /** Client asks the server to remove the blocks standing between the planned bed and the rails. */
+    public record ClearObstacles(TrackTarget target, PlannerSettings settings) implements CustomPacketPayload {
+        public static final Type<ClearObstacles> TYPE = new Type<>(id("clear_obstacles"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, ClearObstacles> CODEC = StreamCodec.composite(
+                TrackTarget.STREAM_CODEC, ClearObstacles::target,
+                PlannerSettings.STREAM_CODEC, ClearObstacles::settings,
+                ClearObstacles::new);
+        @Override public Type<ClearObstacles> type() { return TYPE; }
+    }
+
     /** Server sends the finished schematic so the client has it in its local schematics folder. */
     public record SchematicFile(String file, byte[] data) implements CustomPacketPayload {
         public static final Type<SchematicFile> TYPE = new Type<>(id("schematic_file"));
@@ -78,6 +89,7 @@ public final class CCSNetwork {
         r.playToServer(OpenPlanner.TYPE, OpenPlanner.CODEC, CCSNetwork::onOpen);
         r.playToServer(SaveSettings.TYPE, SaveSettings.CODEC, CCSNetwork::onSave);
         r.playToServer(Generate.TYPE, Generate.CODEC, CCSNetwork::onGenerate);
+        r.playToServer(ClearObstacles.TYPE, ClearObstacles.CODEC, CCSNetwork::onClearObstacles);
         r.playToClient(SchematicFile.TYPE, SchematicFile.CODEC, CCSNetwork::onSchematicFile);
     }
 
@@ -110,6 +122,11 @@ public final class CCSNetwork {
     private static void onGenerate(Generate msg, IPayloadContext ctx) {
         if (ctx.player() instanceof ServerPlayer player)
             SchematicExporter.generate(player, msg.target(), msg.settings(), msg.name());
+    }
+
+    private static void onClearObstacles(ClearObstacles msg, IPayloadContext ctx) {
+        if (ctx.player() instanceof ServerPlayer player && TrackBedPlannerItem.handHolding(player) != null)
+            ObstacleClearer.clear(player, msg.target(), msg.settings());
     }
 
     private static void onSchematicFile(SchematicFile msg, IPayloadContext ctx) {
