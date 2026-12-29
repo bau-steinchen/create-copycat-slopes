@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.1](https://github.com/bau-steinchen/create-copycat-slopes/compare/v0.1.0...v0.1.1) (2026-12-29)
+
+
+### Features
+
+* **planner:** optional Copycats+ half layers for smoother slopes ([#18](https://github.com/bau-steinchen/create-copycat-slopes/issues/18)) ([086240e](https://github.com/bau-steinchen/create-copycat-slopes/commit/086240e28a8b858944fbf9f1196846dc0b1e8b29))
+* **planner:** remove blocks in the way of the bed before building ([#24](https://github.com/bau-steinchen/create-copycat-slopes/issues/24)) ([61d6510](https://github.com/bau-steinchen/create-copycat-slopes/commit/61d6510834d46b7f092f1f109ccd3c89306fb721))
+
 ## [0.1.0](https://github.com/bau-steinchen/create-copycat-slopes/compare/v0.0.4...v0.1.0) (2026-12-28)
 
 
