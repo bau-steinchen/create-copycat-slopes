@@ -201,6 +201,36 @@ public class CCSGameTests {
         });
     }
 
+    private static void checkHalf(GameTestHelper h, ServerLevel level, CompoundTag data, String key, int layers,
+                                  BlockState expected, BedBuilder.Placed p) {
+        if (layers == 0)
+            return;
+        h.assertTrue(data.contains(key), "half " + key + " missing at " + p.pos() + ": " + data);
+        BlockState material = NbtUtils.readBlockState(level.holderLookup(Registries.BLOCK), data.getCompound(key).getCompound("material"));
+        h.assertValueEqual(material, expected != null ? expected : AllBlocks.COPYCAT_BASE.getDefaultState(),
+                "half " + key + " material at " + p.pos());
+    }
+
+    /** Half layers on a climbing curve: real Copycats+ half layers with one material per half survive the printer. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void halfLayersRoundTrip(GameTestHelper h) {
+        TrackTarget target = buildCurve(h);
+        PlannerSettings base = settings(Blocks.ANDESITE, Blocks.GRAVEL, Blocks.STONE_BRICKS);
+        PlannerSettings.Geometry g = base.geometry();
+        PlannerSettings s = base.withGeometry(new PlannerSettings.Geometry(g.bedWidth(), g.bedOffset(), g.parallel(),
+                g.spacing(), g.parallelCount(), g.side(), g.fillGap(), g.bedDepth(), g.clearancePx(), g.subgrade(),
+                g.subgradeDepth(), true));
+        BedBuilder.Result result = BedBuilder.build(h.getLevel(), target, s).orElseThrow();
+        long halves = result.blocks().stream().filter(p -> p.cell().isHalf()).count();
+        h.assertTrue(halves > 0, "no half layers on a climbing curve");
+        ResourceLocation halfId = ResourceLocation.fromNamespaceAndPath("copycats", "copycat_half_layer");
+        for (BedBuilder.Placed p : result.blocks())
+            if (p.cell().isHalf())
+                h.assertValueEqual(BuiltInRegistries.BLOCK.getKey(p.state().getBlock()), halfId, "block at " + p.pos());
+        roundTrip(h, result);
+        h.succeed();
+    }
+
     /** Writes, reloads and places the schematic like Create's printer, then compares block by block. */
     private static void roundTrip(GameTestHelper h, BedBuilder.Result result) {
         ServerLevel level = h.getLevel();
@@ -219,7 +249,13 @@ public class CCSGameTests {
         for (BedBuilder.Placed p : result.blocks()) {
             BlockState actual = level.getBlockState(p.pos());
             h.assertValueEqual(actual, p.state(), "state at " + p.pos());
-            if (p.isCopycat()) {
+            if (p.isCopycat() && p.cell().isHalf()) {
+                BlockEntity be = level.getBlockEntity(p.pos());
+                h.assertTrue(be != null, "no half layer block entity at " + p.pos());
+                CompoundTag data = be.saveWithoutMetadata(level.registryAccess()).getCompound("material_data");
+                checkHalf(h, level, data, BedBuilder.NEGATIVE_LAYERS, p.cell().negLayers(), p.material(), p);
+                checkHalf(h, level, data, BedBuilder.POSITIVE_LAYERS, p.cell().posLayers(), p.material2(), p);
+            } else if (p.isCopycat()) {
                 BlockEntity be = level.getBlockEntity(p.pos());
                 h.assertTrue(be != null, "no copycat block entity at " + p.pos());
                 CompoundTag saved = be.saveWithoutMetadata(level.registryAccess());

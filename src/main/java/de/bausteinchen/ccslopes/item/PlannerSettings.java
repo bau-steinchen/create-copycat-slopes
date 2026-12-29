@@ -30,7 +30,15 @@ public record PlannerSettings(Geometry geometry, List<Block> materials, List<Int
     /** Geometry part, mirrors {@link BedSettings} but clamps and serialises. */
     public record Geometry(int bedWidth, int bedOffset, boolean parallel, int spacing, int parallelCount,
                            BedSettings.Side side, boolean fillGap, int bedDepth, int clearancePx, boolean subgrade,
-                           int subgradeDepth) {
+                           int subgradeDepth, boolean halfLayers) {
+
+        /** Geometry without half layers. */
+        public Geometry(int bedWidth, int bedOffset, boolean parallel, int spacing, int parallelCount,
+                        BedSettings.Side side, boolean fillGap, int bedDepth, int clearancePx, boolean subgrade,
+                        int subgradeDepth) {
+            this(bedWidth, bedOffset, parallel, spacing, parallelCount, side, fillGap, bedDepth, clearancePx, subgrade,
+                    subgradeDepth, false);
+        }
 
         static final Codec<BedSettings.Side> SIDE_CODEC = Codec.STRING.xmap(
                 s -> { try { return BedSettings.Side.valueOf(s); } catch (Exception e) { return BedSettings.Side.RIGHT; } },
@@ -47,7 +55,8 @@ public record PlannerSettings(Geometry geometry, List<Block> materials, List<Int
                 Codec.INT.optionalFieldOf("bed_depth", 1).forGetter(Geometry::bedDepth),
                 Codec.INT.optionalFieldOf("clearance_px", 0).forGetter(Geometry::clearancePx),
                 Codec.BOOL.optionalFieldOf("subgrade", false).forGetter(Geometry::subgrade),
-                Codec.INT.optionalFieldOf("subgrade_depth", 8).forGetter(Geometry::subgradeDepth)
+                Codec.INT.optionalFieldOf("subgrade_depth", 8).forGetter(Geometry::subgradeDepth),
+                Codec.BOOL.optionalFieldOf("half_layers", false).forGetter(Geometry::halfLayers)
         ).apply(i, Geometry::new));
 
         public static Geometry defaults() {
@@ -56,18 +65,19 @@ public record PlannerSettings(Geometry geometry, List<Block> materials, List<Int
 
         public static Geometry of(BedSettings s) {
             return new Geometry(s.bedWidth(), s.bedOffset(), s.parallel(), s.spacing(), s.parallelCount(), s.side(),
-                    s.fillGap(), s.bedDepth(), s.clearancePx(), s.subgrade(), s.subgradeDepth());
+                    s.fillGap(), s.bedDepth(), s.clearancePx(), s.subgrade(), s.subgradeDepth(), s.halfLayers());
         }
 
         public Geometry clamped(int maxWidth) {
             return new Geometry(Mth.clamp(bedWidth, 1, maxWidth), Mth.clamp(bedOffset, -4, 4), parallel,
                     Mth.clamp(spacing, 3, 16), Mth.clamp(parallelCount, 1, 3), side == null ? BedSettings.Side.RIGHT : side,
-                    fillGap, Mth.clamp(bedDepth, 0, 8), Mth.clamp(clearancePx, 0, 4), subgrade, Mth.clamp(subgradeDepth, 1, 32));
+                    fillGap, Mth.clamp(bedDepth, 0, 8), Mth.clamp(clearancePx, 0, 4), subgrade, Mth.clamp(subgradeDepth, 1, 32),
+                    halfLayers);
         }
 
         public BedSettings toBed(boolean subgradeActive) {
             return new BedSettings(bedWidth, bedOffset, parallel, spacing, parallelCount, side, fillGap, bedDepth,
-                    clearancePx, subgradeActive, subgradeDepth);
+                    clearancePx, subgradeActive, subgradeDepth, halfLayers);
         }
     }
 

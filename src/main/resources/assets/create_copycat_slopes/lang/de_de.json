@@ -36,6 +36,8 @@
   "create_copycat_slopes.gui.subgrade.tooltip": "Füllt Luft, Gras, Schnee und Wasser unter dem Bett bis zum festen Boden auf. Feste Blöcke werden nie ersetzt.",
   "create_copycat_slopes.gui.subgrade_depth": "Unterbau-Tiefe: %s",
   "create_copycat_slopes.gui.subgrade_depth.tooltip": "Wie tief der Unterbau höchstens aufgefüllt wird, in Blöcken",
+  "create_copycat_slopes.gui.half_layers": "Halbe Layer",
+  "create_copycat_slopes.gui.half_layers.tooltip": "Copycat-Halbschichten auf Steigungen: zwei Höhen pro Block, gerade Slopes in X- oder Z-Richtung werden doppelt so glatt. Bei Diagonalen und Kurven bringt es wenig",
   "create_copycat_slopes.gui.subgrade.empty_slot": "Unterbau-Slot ist leer",
   "create_copycat_slopes.gui.subgrade.ungrounded": "%s Spalten ohne Boden (orange)",
   "create_copycat_slopes.gui.even": "Gleich",

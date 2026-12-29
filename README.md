@@ -14,7 +14,9 @@ right spot. The Schematicannon or creative "Print" builds it directly.
 
 The menu has a rotatable 3D preview (left drag rotates, right drag pans, wheel zooms, double-click resets),
 the settings (bed width 1–9, offset, bed depth, clearance, parallel tracks with spacing 3–16, count and side,
-"fill subgrade" with depth 1–32 and its own material slot) and a material mix with 6 ghost slots.
+"fill subgrade" with depth 1–32 and its own material slot, "half layers") and a material mix with 5 ghost slots.
+"Half layers" uses Copycats+ half layers on slopes: each block gets two heights, so straight slopes along X or Z
+come out twice as smooth; each half takes its own material from the mix.
 Click a slot with a block from the inventory, shift-click a block in the inventory or drag one in from JEI.
 Right-click clears a slot. Percentages are applied exactly and the materials are scattered randomly over the bed
 with a stored seed ("Reroll" picks a new one), so the cannon builds exactly what the preview shows. No material at all means empty copycats.

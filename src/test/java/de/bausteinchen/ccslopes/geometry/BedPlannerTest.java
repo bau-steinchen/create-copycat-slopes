@@ -192,4 +192,61 @@ class BedPlannerTest {
             }
         return f;
     }
+
+    private static BedSettings halfSettings(int width) {
+        BedSettings d = BedSettings.defaults();
+        return new BedSettings(width, 0, false, d.spacing(), 1, d.side(), true, 0, 0, false, 8, true);
+    }
+
+    /** Half layers on a slope along +x: split along X, the upper half higher, and never reaching into the track. */
+    @Test
+    void halfLayersFollowSlopeAlongX() {
+        TrackPath path = new LinePath(new Vec3d(0, 10, 0.5), new Vec3d(8, 13, 0.5));
+        BedPlan plan = BedPlanner.plan(path, halfSettings(1), WorldProbe.ALL_AIR);
+        long halves = plan.cells().stream().filter(BedCell::isHalf).count();
+        assertTrue(halves > 0, "no half layers on a slope");
+        for (BedCell c : plan.cells()) {
+            if (!c.isHalf()) continue;
+            assertEquals(BedCell.HalfAxis.X, c.halfAxis(), "axis of " + c);
+            assertTrue(c.posLayers() >= c.negLayers(), "rising +x but lower positive half: " + c);
+            assertNotEquals(c.negLayers(), c.posLayers(), "split without difference: " + c);
+            checkUnderTrack(c.y() + c.negLayers() / 8d, c.x(), c);
+            checkUnderTrack(c.y() + c.posLayers() / 8d, c.x() + 0.5, c);
+        }
+    }
+
+    /** Half layers never end lower than plain layers would. */
+    @Test
+    void halfLayersAreNeverLower() {
+        TrackPath path = new LinePath(new Vec3d(0, 10, 0.5), new Vec3d(8, 13, 0.5));
+        Map<Integer, Double> plain = new HashMap<>(), half = new HashMap<>();
+        for (BedCell c : BedPlanner.plan(path, settings(1, 0), WorldProbe.ALL_AIR).cells())
+            plain.merge(c.x(), c.y() + c.layers() / 8d, Math::max);
+        for (BedCell c : BedPlanner.plan(path, halfSettings(1), WorldProbe.ALL_AIR).cells())
+            half.merge(c.x(), c.y() + Math.min(c.negLayers(), c.posLayers()) / 8d , Math::max);
+        plain.forEach((x, top) -> assertTrue(half.get(x) >= top - 1e-9, "column " + x + " lower with half layers"));
+    }
+
+    @Test
+    void halfLayersAlongZ() {
+        TrackPath path = new LinePath(new Vec3d(0.5, 10, 0), new Vec3d(0.5, 13, 8));
+        BedPlan plan = BedPlanner.plan(path, halfSettings(1), WorldProbe.ALL_AIR);
+        assertTrue(plan.cells().stream().anyMatch(BedCell::isHalf), "no half layers");
+        plan.cells().stream().filter(BedCell::isHalf).forEach(c -> assertEquals(BedCell.HalfAxis.Z, c.halfAxis()));
+    }
+
+    @Test
+    void noHalfLayersOnFlatTrack() {
+        TrackPath path = new LinePath(new Vec3d(0, 10, 0.5), new Vec3d(8, 10, 0.5));
+        BedPlan plan = BedPlanner.plan(path, halfSettings(3), WorldProbe.ALL_AIR);
+        assertFalse(plan.cells().isEmpty());
+        assertTrue(plan.cells().stream().noneMatch(BedCell::isHalf), "half layers on flat track");
+    }
+
+    /** Track along +x from (0,10) rising 3 over 8: its underside at x, clamped to the path. */
+    private static void checkUnderTrack(double top, double x, BedCell c) {
+        double cx = Math.max(0, Math.min(8, x));
+        double trackY = 10 + 3 * cx / 8;
+        assertTrue(top <= trackY + 1e-9, "half of " + c + " top " + top + " > track " + trackY);
+    }
 }

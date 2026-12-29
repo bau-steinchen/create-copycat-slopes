@@ -36,6 +36,8 @@
   "create_copycat_slopes.gui.subgrade.tooltip": "Fills air, grass, snow and water below the bed down to solid ground. Solid blocks are never replaced.",
   "create_copycat_slopes.gui.subgrade_depth": "Subgrade depth: %s",
   "create_copycat_slopes.gui.subgrade_depth.tooltip": "Maximum depth in blocks to fill the subgrade",
+  "create_copycat_slopes.gui.half_layers": "Half layers",
+  "create_copycat_slopes.gui.half_layers.tooltip": "Copycat half layers on slopes: two heights per block, so straight slopes along X or Z come out twice as smooth. Diagonals and curves gain little",
   "create_copycat_slopes.gui.subgrade.empty_slot": "Subgrade slot is empty",
   "create_copycat_slopes.gui.subgrade.ungrounded": "%s columns without ground (orange)",
   "create_copycat_slopes.gui.even": "Even",
